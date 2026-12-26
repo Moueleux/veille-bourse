@@ -1,7 +1,7 @@
 name: veille
 on:
   schedule:
-    - cron: "2-59/5 * * * *"   # décalé de l'heure pile, moment le plus chargé chez GitHub
+    - cron: "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"   # décalé de l'heure pile, moment le plus chargé
   workflow_dispatch:
 
 permissions:
