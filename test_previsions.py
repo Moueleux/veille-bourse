@@ -1,0 +1,364 @@
+"""Tests hors ligne des règles de prévision. Lancer : .venv/bin/python -m unittest -v"""
+import io
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from rich.console import Console
+
+import pandas as pd
+
+import actualites
+import analyze
+import collectors
+import forecast_verify
+import etat
+import lanceur
+import limites
+import passage_github
+from analyzer import SignalVerdict, prefilter_announcements
+from db import get_connection, init_db, upsert_calendar_events
+from forecast_verify import scale_smt_to_biquote
+from market_math import compute_trade_levels, entry_overshoot_atr, price_before_announcement
+from releases import delay_stats, resolve_releases
+
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
+SNAP = dict(price=100.0, currency="USD", quote_time_utc="", quote_time_paris="", quote_age_minutes=1, max_age_minutes=15,
+            is_fresh=True, market_open=True, market_reason="", atr_daily=4.0, atr_pct=4.0, volatility_score=5,
+            volatility_percentile=50.0, price_before=100.0, price_before_time=NOW - timedelta(minutes=5),
+            quote_after_announcement=True)
+
+
+def smt(title, forecast="", previous="", actual="", mins=5):
+    t = (NOW - timedelta(minutes=mins)).isoformat()
+    return dict(id=title, time=t, currency="USD", impact="high", title=title, forecast=forecast, previous=previous, actual=actual)
+
+
+def bq(name, forecast, multiplier="none", mins=5, **extra):
+    t = (NOW - timedelta(minutes=mins)).isoformat()
+    return dict(time=t, currency="USD", name=name, forecast=forecast, multiplier=multiplier, **extra)
+
+
+class Rules(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "t.db"
+        for target, name, value in ((limites, "STATE_PATH", "l.json"), (limites, "DATA_DIR", ""),
+                                    (forecast_verify, "SMT_CACHE_PATH", "smt.json"), (lanceur, "DB_PATH", "t.db"),
+                                    (lanceur, "STATE_PATH", "lanceur.json")):
+            p = patch.object(target, name, Path(self.tmp.name) / value)
+            p.start()
+            self.addCleanup(p.stop)
+        spacing = patch.dict(limites.MIN_SPACING_SECONDS, {"gemini": 0, "groq": 0})
+        spacing.start()
+        self.addCleanup(spacing.stop)
+        self.conn = get_connection(self.path)
+        self.addCleanup(self.conn.close)
+        init_db(self.conn)
+
+    def poll(self, events, bq_events=(), at=NOW, smt_err=None, bq_err=()):
+        with patch.object(collectors, "fetch_showmytrades_events", return_value=(events, smt_err)), \
+             patch.object(collectors, "fetch_biquote_events", return_value=(list(bq_events), list(bq_err))):
+            cal = collectors.collect_calendar()
+        rows = resolve_releases(self.conn, cal["rows"], cal["bq_events"], at, cal["smt_ok"], cal["bq_ok"])
+        upsert_calendar_events(self.conn, rows)
+        return {r["name"]: dict(r) for r in self.conn.execute("SELECT * FROM calendar_events")}
+
+    def candidates(self):
+        cands, stats = prefilter_announcements(self.conn, now_utc=NOW)
+        return {c["name"]: c for c in cands}, stats
+
+    def collect(self, events, bq_events=()):
+        """One check an hour before (no actual yet), one now."""
+        self.poll([{**e, "actual": ""} for e in events], bq_events, at=NOW - timedelta(hours=1))
+        rows = self.poll(events, bq_events)
+        return (rows, *self.candidates())
+
+    def run_with(self, direction="hausse", **snap):
+        v = SignalVerdict(actif="BTC-USD", direction=direction, horizon_jours=1, raisons=["x"])
+        out = io.StringIO()
+        with patch.object(analyze, "DEFAULT_DB_PATH", self.path), \
+             patch.object(analyze, "console", Console(file=out, width=400)), \
+             patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c[:max_select], {}, None)), \
+             patch.object(analyze, "call_gemini_signal", return_value=(v, "{}", None)), \
+             patch.object(analyze, "call_groq_signal", return_value=(v, "{}", None)), \
+             patch.object(analyze, "fetch_market_snapshot", return_value={**SNAP, **snap}):
+            self.assertEqual(analyze.run_analysis(), 0)
+        return out.getvalue(), [dict(r) for r in self.conn.execute("SELECT * FROM signals ORDER BY id")]
+
+    def test_confirmed_and_unconfirmed_are_both_allowed(self):
+        rows, cands, _ = self.collect(
+            [smt("Chicago PMI", "56.6", "57", "60"), smt("Personal Income MoM", "0.3%", "0.1%", "0.5%"),
+             smt("Initial Jobless Claims", "185K", "181K", "210K")],
+            [bq("MNI Chicago Business Barometer", 56.6), bq("Personal Income m/m", 0.4)])
+        self.assertEqual({k: r["forecast_status"] for k, r in rows.items()},
+                         {"Chicago PMI": "confirmée", "Personal Income MoM": "non confirmée",
+                          "Initial Jobless Claims": "non confirmée"})
+        self.assertEqual(len(cands), 3)
+
+    def test_numeric_without_smt_forecast_never_reaches_ai(self):
+        for actual in ("", "$-173B"):
+            _, cands, _ = self.collect([smt("Monthly Budget Statement", "", "$-284B", actual)],
+                                       [bq("Federal Budget Balance", -200, "billions")])
+            self.assertEqual(cands, {})
+        _, cands, stats = self.collect([smt("Consumer Confidence", "", "", "90")], [bq("CB Consumer Confidence Index", 95)])
+        self.assertEqual(cands, {})
+        self.assertGreaterEqual(stats["blocked_no_smt_forecast"], 1)
+
+    def test_speech_allowed_and_old_release_blocked(self):
+        _, cands, _ = self.collect([smt("FOMC Minutes"), smt("Chicago PMI", "56", "57", "60", mins=16)])
+        self.assertEqual(set(cands), {"FOMC Minutes"})
+        self.assertEqual(cands["FOMC Minutes"]["forecast_status"], "sans_chiffre")
+
+    def test_units(self):
+        _, cands, _ = self.collect([smt("Building Permits", "990K", "1.01M", "1.10M")])
+        self.assertAlmostEqual(cands["Building Permits"]["surprise_pct"], 11.11)
+        for raw, mult, want in (("1.33M", "none", 1.33e6), ("500M", "billions", 0.5), ("185K", "thousands", 185),
+                                ("185K", "millions", 0.185), ("0.3%", "none", 0.3)):
+            self.assertAlmostEqual(scale_smt_to_biquote(raw, mult), want)
+
+    def test_signals_labels_and_separate_stats(self):
+        self.collect([smt("Chicago PMI", "56.6", "57", "60"), smt("Personal Income MoM", "0.3%", "0.1%", "0.5%")],
+                     [bq("MNI Chicago Business Barometer", 56.6)])
+        text, _ = self.run_with()
+        self.assertIn("[confirmée] BTC-USD hausse", text)
+        self.assertIn("[non confirmée] BTC-USD hausse", text)
+        stats = {r["forecast_status"]: r for r in analyze.get_signal_stats_by_forecast_status(self.conn, campagne=analyze.CAMPAGNE)}
+        self.assertEqual({k: r["signals_emitted"] for k, r in stats.items()}, {"confirmée": 1, "non confirmée": 1})
+
+    def test_forecast_frozen_before_release(self):
+        before = NOW - timedelta(hours=1)
+        bqe = [bq("MNI Chicago Business Barometer", 56.6)]
+        self.poll([smt("Chicago PMI", "56.0", "57")], bqe, at=NOW - timedelta(hours=2))
+        self.poll([smt("Chicago PMI", "56.6", "57")], bqe, at=before)
+        self.poll([smt("Chicago PMI", "56.6", "57")], [], at=NOW - timedelta(minutes=30), bq_err=["panne"])
+        row = self.poll([smt("Chicago PMI", "59.9", "57", "60")], [])["Chicago PMI"]
+        self.assertEqual((row["forecast"], row["forecast_status"]), (56.6, "confirmée"))
+        self.assertEqual(row["forecast_recorded_at_utc"], before.isoformat())
+
+    def test_unrecorded_forecast_gives_no_signal(self):
+        self.poll([smt("Chicago PMI", "56.6", "57", "60")])
+        cands, stats = self.candidates()
+        self.assertEqual((cands, stats["blocked_forecast_not_recorded"]), ({}, 1))
+
+    def test_first_source_wins_and_delays_are_recorded(self):
+        ev, name = lambda a="": [smt("Initial Jobless Claims", "185K", "181K", a, mins=10)], "Initial Jobless Claims"
+        b = lambda a: [bq(name, 185, "thousands", mins=10, actual=a, unit="none")]
+        t = lambda m: NOW + timedelta(minutes=m - 10)
+        self.poll(ev(), b(None), at=t(-30))
+        self.assertIsNone(self.poll(ev(), b(None), at=t(1))[name]["actual"])
+        row = self.poll(ev(), b(210), at=t(3))[name]
+        self.assertEqual((row["actual"], row["actual_raw"], row["actual_source"], row["actual_delay_minutes"]),
+                         (210, "210K", "biquote", 3))
+        self.poll(ev(), b(210), at=t(7))
+        row = self.poll(ev("0.212M"), b(210), at=t(9))[name]
+        self.assertEqual((row["actual"], row["actual_source"]), (210, "biquote"))
+        d = {x["source"]: x for x in delay_stats(self.conn)}
+        self.assertEqual((d["biquote"]["median"], d["showmytrades"]["median"]), (3, 9))
+        self.assertEqual((d["biquote"]["first"], d["showmytrades"]["first"]), (1, 0))
+
+    def test_late_check_is_not_a_measured_delay_and_tie_goes_to_smt(self):
+        name = "Personal Income MoM"
+        b = lambda a: [bq("Personal Income m/m", 0.3, actual=a, unit="percent")]
+        self.poll([smt(name, "0.3%", "0.1%")], b(None), at=NOW - timedelta(hours=1))
+        row = self.poll([smt(name, "0.3%", "0.1%", "0.5%")], b(0.6), at=NOW + timedelta(minutes=30))[name]
+        self.assertEqual((row["actual"], row["actual_source"]), (0.5, "showmytrades"))
+        self.assertEqual([x["measured"] for x in delay_stats(self.conn)], [0, 0])
+
+    def test_biquote_actual_survives_smt_outage(self):
+        name = "Personal Income MoM"
+        self.poll([smt(name, "0.3%", "0.1%")], [bq("Personal Income m/m", 0.3)], at=NOW - timedelta(hours=1))
+        row = self.poll([], [bq("Personal Income m/m", 0.3, actual=0.6, unit="percent")], smt_err="panne")[name]
+        self.assertEqual((row["actual"], row["actual_source"], row["forecast_status"]), (0.6, "biquote", "confirmée"))
+
+    def test_uncertain_biquote_match_is_refused(self):
+        cases = [("Personal Income MoM", "0.3%", bq("Personal Income m/m", 0.3, actual=5, unit="none")),
+                 ("Consumer Prices YoY (ES)", "3.9%", bq("Consumer Prices y/y", 3.9, actual=4, unit="percent")),
+                 ("EIA Distillate Stocks Change", "1M",
+                  bq("EIA Distillates Stocks Change", 1, "millions", actual=2, previous=9, unit="barrel"))]
+        for title, forecast, event in cases:
+            sfx = "M" if "M" in forecast else "%"
+            self.poll([smt(title, forecast, "1" + sfx)], [event], at=NOW - timedelta(hours=1))
+            self.assertIsNone(self.poll([smt(title, forecast, "1" + sfx)], [event])[title]["actual"], title)
+
+    def test_price_before_announcement_uses_only_finished_bars(self):
+        pub = datetime(2026, 12, 23, 13, 30, tzinfo=timezone.utc)
+        idx = pd.date_range(pub - timedelta(minutes=2), periods=4, freq="1min")
+        df = pd.DataFrame({"Close": [98.0, 99.0, 120.0, 121.0]}, index=idx)
+        self.assertEqual(price_before_announcement(df, "1m", pub), (99.0, pub))
+        self.assertEqual(price_before_announcement(df, "1m", pub + timedelta(seconds=40))[0], 99.0)
+        self.assertIsNone(price_before_announcement(df.iloc[2:], "1m", pub))
+
+    def test_too_late_both_directions(self):
+        for direction, price, late in (("hausse", 101.0, False), ("hausse", 101.1, True),
+                                       ("baisse", 99.0, False), ("baisse", 98.9, True), ("hausse", 95.0, False)):
+            lv = compute_trade_levels(price, 4.0, direction, 1, NOW, price_before=100.0)
+            self.assertEqual(lv["entry_limit"], 101.0 if direction == "hausse" else 99.0)
+            self.assertEqual(entry_overshoot_atr(price, lv["entry_limit"], direction, 4.0) > 0, late)
+
+    def test_too_late_is_kept_apart(self):
+        self.collect([smt("Chicago PMI", "56.6", "57", "60")], [bq("MNI Chicago Business Barometer", 56.6)])
+        text, sig = self.run_with(price=103.0)
+        self.assertEqual((sig[0]["status"], sig[0]["entry_limit"], sig[0]["entry_overshoot_atr"]), ("trop tard", 101.0, 0.5))
+        self.assertIn("trop tard", text)
+        s = analyze.get_signal_stats_by_forecast_status(self.conn, campagne=analyze.CAMPAGNE)[0]
+        self.assertEqual((s["signals_emitted"], s["no_signals"], s["pending_outcomes"]), (0, 0, 0))
+        self.assertEqual(analyze.get_too_late_stats(self.conn, campagne=analyze.CAMPAGNE)[0]["cases"], 1)
+
+    def test_no_signal_when_limit_cannot_be_checked(self):
+        for snap in (dict(price_before=None, price_before_time=None), dict(quote_after_announcement=False),
+                     dict(price_before_time=NOW - timedelta(hours=9))):
+            self.conn.execute("DELETE FROM signals")
+            self.conn.commit()
+            self.collect([smt("Chicago PMI", "56.6", "57", "60")])
+            self.assertEqual(self.run_with(**snap)[1][0]["status"], "aucun signal", snap)
+
+    def test_lock_prevents_two_runs(self):
+        first = limites.take_lock("passage")
+        self.assertIsNone(limites.take_lock("passage"))
+        first.close()
+        self.assertIsNotNone(limites.take_lock("passage"))
+
+    def test_rate_limit_pauses_source_and_ai_is_capped(self):
+        reply = MagicMock(status_code=429, headers={"Retry-After": "300"})
+        with patch.object(limites.requests, "get", return_value=reply) as get:
+            limites.http_get("biquote", "https://x")
+            with self.assertRaises(limites.LimitReached):
+                limites.http_get("biquote", "https://x")
+            self.assertEqual(get.call_count, 1)
+        for _ in range(limites.DAILY_CAPS["groq"]):
+            limites.use("groq")
+        with self.assertRaises(limites.LimitReached):
+            limites.use("groq")
+
+    def test_unchanged_calendar_uses_cache(self):
+        full = MagicMock(status_code=200, headers={"ETag": "abc"})
+        full.json.return_value = {"events": [{"id": "x"}]}
+        with patch.object(limites.requests, "get", side_effect=[full, MagicMock(status_code=304, headers={})]) as get:
+            self.assertEqual(forecast_verify.fetch_showmytrades_events(), ([{"id": "x"}], None))
+            self.assertEqual(forecast_verify.fetch_showmytrades_events(), ([{"id": "x"}], None))
+        self.assertEqual(get.call_args.kwargs["headers"]["If-None-Match"], "abc")
+
+    def test_unselected_announcement_is_not_submitted_again(self):
+        self.collect([smt("Chicago PMI", "56.6", "57", "60")])
+        with patch.object(analyze, "DEFAULT_DB_PATH", self.path), \
+             patch.object(analyze, "console", Console(file=io.StringIO())), \
+             patch.object(analyze, "triage_with_gemini", return_value=([], {}, None)) as triage:
+            analyze.run_analysis()
+            analyze.run_analysis()
+        self.assertEqual(triage.call_count, 1)
+
+    def test_launcher_window_and_rhythm(self):
+        self.poll([smt("Chicago PMI", "56.6", "57", mins=0), smt("Consumer Confidence", mins=0)], at=NOW - timedelta(hours=1))
+        m = lambda x: NOW + timedelta(minutes=x)
+        self.assertEqual([len(lanceur.nearby_events(m(x))) for x in (-16, -15, 0, 35, 36)], [0, 1, 1, 1, 0])
+        self.assertEqual([lanceur.wait_seconds(m(x), [NOW]) for x in (-15, -2, 0, 16, 20)], [300, 135, 120, 120, 240])
+        self.assertTrue(lanceur.is_due("dernier_complet", lanceur.FULL_EVERY, NOW))
+        lanceur.write_state(dernier_complet=NOW.isoformat())
+        self.assertEqual([lanceur.is_due("dernier_complet", lanceur.FULL_EVERY, m(x)) for x in (28, 30)], [False, True])
+
+    def news(self, title, mins=5, domain="a.com", official=False, url=None):
+        return dict(title=title, url=url or f"https://{domain}/{abs(hash(title))}", domain=domain, official=official,
+                    theme=actualites.theme_of(title), summary=None, published=NOW - timedelta(minutes=mins))
+
+    def test_news_themes(self):
+        for title, theme in (
+            ("Trump announces 25% tariffs on European cars", "droits de douane"),
+            ("EU adopts new sanctions against Russian oil firms", "sanctions"),
+            ("Missiles hit Kyiv overnight", "guerre"),
+            ("OPEC+ agrees surprise output cut", "énergie"),
+            ("Nvidia faces export ban on AI chips", "droits de douane"),
+            ("Nvidia sued over chip design", "grande entreprise"),
+            ("Prime minister resigns after vote", "chef d'État"),
+            ("Opinion: why tariffs fail", None), ("World War II veteran turns 100", None),
+            ("Apple pie recipe for winter", None), ("Presidential Message on Christmas", None),
+        ):
+            self.assertEqual(actualites.theme_of(title), theme, title)
+
+    def test_news_without_duplicates(self):
+        first = self.news("Trump announces 25% tariffs on European cars", 8)
+        again = self.news("Trump announces 25% tariffs on cars from Europe", 3, "b.com")
+        other = self.news("Missiles hit Kyiv overnight, dozens killed", 4)
+        self.assertEqual(actualites.store_news(self.conn, [first, again, other], NOW), (2, 1))
+        self.assertEqual(actualites.store_news(self.conn, [first, again, other], NOW), (0, 3))
+        cands, _ = self.candidates()
+        self.assertEqual({n: c["forecast_status"] for n, c in cands.items()},
+                         {first["title"]: "imprévue recoupée", other["title"]: "imprévue source unique"})
+        self.assertEqual(cands[first["title"]]["publication_age_minutes"], 8)
+
+    def test_retelling_of_old_news_is_blocked(self):
+        old = self.news("Trump announces 25% tariffs on European cars", 90)
+        again = self.news("Trump announces 25% tariffs on cars from Europe", 2, "b.com")
+        # The old article may also be discovered after the recent one.
+        actualites.store_news(self.conn, [again], NOW)
+        self.assertEqual(len(self.candidates()[0]), 1)
+        actualites.store_news(self.conn, [old, self.news("Missiles hit Kyiv overnight", 16)], NOW)
+        self.assertEqual(self.candidates()[0], {})
+
+    def test_news_signal_and_too_late_are_marked(self):
+        for price, status in ((100.0, "signal"), (103.0, "trop tard")):
+            self.conn.execute("DELETE FROM signals")
+            self.conn.commit()
+            actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+            text, sig = self.run_with(price=price)
+            self.assertEqual((sig[0]["status"], sig[0]["campagne"], sig[0]["forecast_status"]),
+                             (status, "test quota max", "imprévue officielle"))
+            self.assertIn("[imprévue officielle]", text)
+            self.assertEqual(self.run_with(price=price)[1][1:], [])  # never analysed twice
+
+    def test_quota_runs_out_and_keeps_a_reserve(self):
+        self.collect([smt("Chicago PMI", "56.6", "57", "60")])
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms")], NOW)
+        limites.set_cap("groq", 10)
+        self.assertEqual([x["source_kind"] for x in self.run_with()[1]], ["calendar"])
+        limites.set_cap("groq", 1)
+        limites.use("groq")
+        self.assertEqual(limites.remaining_analyses(), 0)
+
+    def test_gdelt_needs_exact_time(self):
+        def line(extra):
+            cols = [""] * 27
+            cols[3], cols[4], cols[26] = "a.com", "https://a.com/x", extra
+            return "\t".join(cols)
+        title = "<PAGE_TITLE>Trump&#x27;s new tariffs hit steel</PAGE_TITLE>"
+        items = actualites.parse_gdelt("\n".join([
+            line("<PAGE_PRECISEPUBTIMESTAMP>20261226111500</PAGE_PRECISEPUBTIMESTAMP>" + title), line(title), "cassé"]))
+        self.assertEqual([(i["title"], i["published"].isoformat()) for i in items],
+                         [("Trump's new tariffs hit steel", "2026-12-26T11:15:00+00:00")])
+
+    def test_public_history_has_no_third_party_content(self):
+        self.collect([smt("Chicago PMI", "56.6", "57", "60")])
+        title = "EU adopts new sanctions against oil firms"
+        actualites.store_news(self.conn, [self.news(title, url="https://a.com/x")], NOW)
+        self.run_with()
+        path = Path(self.tmp.name) / "h" / "signaux.csv"
+        self.assertEqual((passage_github.export_history(path), passage_github.export_history(path)), (2, 0))
+        text = path.read_text()
+        self.assertIn("nouvelle imprévue : sanctions,https://a.com/x", text)
+        self.assertIn("Chicago PMI", text)
+        for private in (title, "56.6", "60", "100.0", "101.0"):
+            self.assertNotIn(private, text.replace(NOW.isoformat()[:10], ""), private)
+        self.conn.execute("DELETE FROM signals")  # even an emptied database never erases the history
+        self.conn.commit()
+        passage_github.export_history(path)
+        self.assertEqual(path.read_text(), text)
+
+    def test_state_survives_encryption(self):
+        base, dest = Path(self.tmp.name) / "a", Path(self.tmp.name) / "b"
+        (base / "data").mkdir(parents=True)
+        (base / "data" / "limites.json").write_text("{}")
+        conn = get_connection(base / "data" / "veille_bourse.db")
+        init_db(conn)
+        with patch.dict("os.environ", {"ETAT_CLE": etat.Fernet.generate_key().decode()}):
+            blob = etat.cipher().encrypt(etat.pack(base))
+            etat.unpack(etat.cipher().decrypt(blob), dest)
+        conn.close()
+        self.assertNotIn(b"SQLite", blob)
+        self.assertTrue((dest / "data" / "limites.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

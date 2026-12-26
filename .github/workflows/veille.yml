@@ -1,0 +1,33 @@
+name: veille
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"   # décalé de l'heure pile, moment le plus chargé chez GitHub
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Jamais deux passages en même temps ; un passage en cours n'est jamais coupé.
+concurrency:
+  group: veille
+  cancel-in-progress: false
+
+jobs:
+  passage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q --disable-pip-version-check -r requirements.txt
+      - name: Passage
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ETAT_CLE: ${{ secrets.ETAT_CLE }}
+        run: python passage_github.py

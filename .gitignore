@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
+data/
+journal/
+recuperation/
+*.db
+*.log
+.DS_Store

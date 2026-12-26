@@ -1,0 +1,16 @@
+# Veille bourse
+
+Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, les faire analyser par deux IA (Gemini et Groq) et noter les signaux quand elles sont d'accord. **Aucun argent réel, aucun conseil en investissement.**
+
+- Passage automatique prévu toutes les 5 minutes (GitHub peut retarder ou sauter des passages).
+- Règles : accord des deux IA, annonce de 15 minutes maximum, statut « trop tard » si le cours a déjà dépassé la limite d'entrée.
+- Résultats : [`historique/signaux.csv`](historique/signaux.csv). Les cours, prévisions, chiffres et titres de presse n'y figurent pas, car ils appartiennent à leurs sources.
+- La base complète est conservée chiffrée dans la branche `etat`.
+
+## Sources
+
+Calendrier : [ShowMyTrades](https://showmytrades.com/tools/economic-calendar), [biquote](https://biquote.io). Presse mondiale : [The GDELT Project](https://www.gdeltproject.org/). Flux officiels : Fed, BCE, Maison-Blanche, USTR, département de la Défense des États-Unis, Commission européenne, Conseil de l'UE, gouvernement britannique (Open Government Licence), Kremlin (CC BY 4.0), VOA, NVIDIA. Cours : Yahoo Finance via yfinance.
+
+## Utiliser sa propre copie
+
+Secrets à créer dans GitHub : `GEMINI_API_KEY`, `GROQ_API_KEY`, `ETAT_CLE` (clé Fernet). Tests hors ligne : `python -m unittest`.
