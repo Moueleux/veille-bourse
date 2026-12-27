@@ -13,6 +13,7 @@ import requests
 from dotenv import load_dotenv
 
 import lanceur
+import limites
 from actions import FIXED
 
 BASE = Path(__file__).resolve().parent
@@ -30,6 +31,7 @@ def send(title: str, message: str, priority: int = 3, tags: tuple[str, ...] = ()
         "https://ntfy.sh/", timeout=15,
         json={"topic": topic, "title": title, "message": message, "priority": priority, "tags": list(tags), "click": SITE},
     ).raise_for_status()
+    limites.count("ntfy")
 
 
 def compose(row) -> tuple[str, str, int, tuple[str, ...]]:

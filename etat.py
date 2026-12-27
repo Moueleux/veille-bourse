@@ -83,6 +83,9 @@ def restore(dest: Path = BASE) -> str:
 def save(previous: str = "") -> str:
     """Replace the branch by ONE commit (no growth), only if nobody else changed it. Keeps yesterday's copy too."""
     entries = {"etat.enc": git("hash-object", "-w", "--stdin", data=cipher().encrypt(pack())).decode().strip()}
+    report = BASE / "data/systeme.json"
+    if report.exists():  # the only readable file of this branch: figures of the system block, no key, no price
+        entries["systeme.json"] = git("hash-object", "-w", "--stdin", data=report.read_bytes()).decode().strip()
     daily = f"jour-{datetime.now(timezone.utc):%u}.enc"  # seven rolling daily copies
     if previous:
         for line in git("ls-tree", previous).decode().splitlines():

@@ -4,6 +4,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -48,15 +49,18 @@ def take_lock(name: str, wait_seconds: float = 0) -> Any | None:
             time.sleep(1)
 
 
+def today() -> str:
+    """Google resets its daily quota at midnight Pacific time; one common day keeps the count simple."""
+    return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+
+
 def _load() -> dict[str, Any]:
     try:
         state = json.loads(STATE_PATH.read_text())
     except (OSError, ValueError):
         state = {}
-    # Google resets its daily quota at midnight Pacific time; one common day keeps the count simple.
-    today = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
-    if state.get("day") != today:
-        state = {"day": today, "calls": {}, "pauses": state.get("pauses", {}), "caps": state.get("caps", {})}
+    if state.get("day") != today():
+        state = {"day": today(), "calls": {}, **{k: state.get(k, {}) for k in ("pauses", "caps", "announced")}}
     return state
 
 
@@ -78,6 +82,40 @@ def set_cap(source: str, value: int) -> None:
         if value > 0 and _cap(state, source) != value:
             state.setdefault("caps", {})[source] = value
             _save(state)
+
+
+def announce(source: str, limit: int, left: int | None = None) -> None:
+    """Keep what the service itself says: its daily limit and, if given, what is left of it."""
+    if limit <= 0:
+        return
+    if source in DAILY_CAPS:
+        set_cap(source, limit)
+    with _guard:
+        state = _load()
+        said = {"limit": limit, "day": state["day"]}
+        if left is not None:
+            said["used"] = max(0, limit - left)
+        state.setdefault("announced", {})[source] = said
+        _save(state)
+
+
+def announced(source: str) -> dict[str, Any]:
+    return _load().get("announced", {}).get(source, {})
+
+
+def count(source: str) -> None:
+    """Count one call that needs no cap here."""
+    with _guard:
+        state = _load()
+        state["calls"][source] = state["calls"].get(source, 0) + 1
+        _save(state)
+
+
+def used(source: str) -> int:
+    """Calls counted today, or more if the service has seen more (same key used elsewhere)."""
+    state = _load()
+    said = state.get("announced", {}).get(source, {})
+    return max(state["calls"].get(source, 0), said.get("used", 0) if said.get("day") == state["day"] else 0)
 
 
 def remaining(source: str) -> int:
@@ -130,6 +168,13 @@ def pause_if_rate_limited(source: str, exc: Exception) -> None:
     code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
     if code != 429:
         return
+    # Google gives the exact free limit only in this refusal (and in AI Studio).
+    quota = re.search(r"quotaId\W+\w*PerDay.{0,400}?quotaValue\W+(\d+)", str(exc), re.S)
+    if source == "gemini" and quota:
+        with _guard:
+            state = _load()
+            state.setdefault("announced", {})[source] = {"limit": int(quota[1]), "day": state["day"]}
+            _save(state)
     # A per-minute limit clears quickly; a daily one does not.
     daily = "perday" in str(exc).lower().replace(" ", "").replace("_", "")
     pause(source, 3600 if daily else 120)

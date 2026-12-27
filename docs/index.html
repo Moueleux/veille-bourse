@@ -6,61 +6,124 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src https://raw.githubusercontent.com https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Veille bourse</title>
 <meta name="description" content="Annonces qui peuvent faire bouger les marchés, analysées par plusieurs IA. Projet d'étude, aucun argent réel.">
-<meta name="theme-color" content="#f4f6f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101614" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0a0807">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icone.png">
 <link rel="apple-touch-icon" href="icone.png">
 <meta name="apple-mobile-web-app-title" content="Veille bourse">
 <style>
-:root{--fond:#f4f6f5;--carte:#fff;--texte:#17211d;--doux:#5b6963;--trait:#dde4e0;--hausse:#0b7a4b;--baisse:#b3372b;--attente:#8a5a00;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--fond:#101614;--carte:#18211e;--texte:#e8eeeb;--doux:#9caaa4;--trait:#2a3632;--hausse:#4cc98f;--baisse:#f08a7e;--attente:#e0b050;color-scheme:dark}}
+:root{--fond:#0a0807;--carte:#15110f;--case:#1f1916;--trait:#332a25;--texte:#fbf7f4;--doux:#b9aea6;--orange:#f8641a;--hausse:#3ddc84;--baisse:#ff5468;--attente:#ffd43b;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--fond);color:var(--texte);font:16px/1.5 system-ui,-apple-system,sans-serif}
-main,header,footer{max-width:760px;margin:0 auto;padding:0 20px}
-header{padding-top:max(28px,env(safe-area-inset-top))}
-h1{font-size:26px;margin:0;letter-spacing:-.01em}
-h2{font-size:18px;margin:36px 0 10px}
-p{margin:6px 0}
+html{background:var(--fond)}
+body{margin:0;color:var(--texte);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+/* Fond fixe : bougies très atténuées, puis lueur orange. Le contenu reste au-dessus. */
+body::before,body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
+body::before{background:url(fond.svg) right top/max(100vw,900px) auto no-repeat;opacity:.2}
+body::after{background:radial-gradient(80vmax 46vmax at 88% -12%,rgb(248 100 26/.42),transparent 70%),radial-gradient(60vmax 40vmax at -10% 108%,rgb(248 100 26/.16),transparent 70%)}
+header,main,footer{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 24px;padding-top:max(18px,env(safe-area-inset-top))}
+h1,h2,h3,p{margin:0}
+h1{font-size:24px;line-height:1.25;font-weight:700;color:var(--orange)}
+h2{font-size:17px;font-weight:700;color:var(--orange);margin-bottom:8px}
+h3{font-size:21px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--orange)}
 .doux{color:var(--doux);font-size:14px}
-#etat{display:flex;align-items:center;gap:8px;margin-top:8px}
+#etat{display:flex;align-items:center;gap:8px;color:var(--texte)}
 #point{width:9px;height:9px;border-radius:50%;background:var(--doux);flex:none}
 #point.ok{background:var(--hausse)}#point.retard{background:var(--attente)}
-.liste{list-style:none;margin:0;padding:0;background:var(--carte);border:1px solid var(--trait);border-radius:10px}
-.liste li{padding:14px 16px;border-top:1px solid var(--trait)}
+.avis{flex-basis:100%}
+main{display:grid;gap:22px;padding-top:16px}
+.colonne{display:grid;gap:22px;align-content:start;min-width:0}
+#zone-test>.doux{margin:-4px 0 8px}
+.liste,.cadre,.vide,.carte{background:var(--carte);border:1px solid var(--trait);border-radius:12px}
+.vide{padding:14px 16px;color:var(--doux)}
+.liste{list-style:none;margin:0;padding:0}
+.liste li{padding:11px 14px;border-top:1px solid var(--trait)}
 .liste li:first-child{border-top:0}
-.haut{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px}
+.haut{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px}
 .titre{font-weight:600;overflow-wrap:anywhere}
+.cartes{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.carte{padding:14px;display:grid;gap:12px}
+.tete{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px}
+.tete>div{flex:1 1 170px;min-width:0}
+.symbole{font-size:13px;font-weight:500;color:var(--doux);white-space:nowrap}
+.sens{font-weight:600}
 .hausse{color:var(--hausse)}.baisse{color:var(--baisse)}
-.statut{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:6px 0}
-.badge{font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;border:1px solid currentColor}
-.badge.actif{color:var(--hausse)}.badge.retard{color:var(--attente)}.badge.annule{color:var(--baisse)}
-.chiffres{font-variant-numeric:tabular-nums}
-.vide{padding:18px 16px;background:var(--carte);border:1px solid var(--trait);border-radius:10px;color:var(--doux)}
-.cadre{overflow-x:auto;background:var(--carte);border:1px solid var(--trait);border-radius:10px}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{padding:10px 14px;text-align:right;white-space:nowrap;border-top:1px solid var(--trait)}
-tr:first-child th{border-top:0;font-size:14px;color:var(--doux);font-weight:500}
-th:first-child,td:first-child{text-align:left}
-a{color:inherit;text-underline-offset:3px}
-.copier{font:inherit;font-size:14px;font-weight:600;margin-top:8px;padding:8px 14px;border-radius:8px;border:1px solid var(--trait);background:var(--fond);color:var(--texte);cursor:pointer}
-.copier:hover{border-color:var(--doux)}
-.script{width:100%;height:160px;margin-top:8px;font:12px/1.4 ui-monospace,monospace;background:var(--fond);color:var(--texte);border:1px solid var(--trait);border-radius:8px}
-footer{padding-top:36px;padding-bottom:40px}
+.badge{flex:none;font-size:13px;line-height:1.3;font-weight:700;padding:5px 10px;border-radius:8px;color:var(--ton);background:color-mix(in srgb,var(--ton) 16%,var(--carte))}
+.badge.actif{--ton:var(--hausse)}.badge.retard{--ton:var(--attente)}.badge.annule{--ton:var(--baisse)}
+.corps{display:grid;gap:10px}
+.mesures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+.case{background:var(--case);border-radius:8px;padding:8px 10px;min-width:0}
+.case span{display:block;font-size:12.5px;line-height:1.35;color:var(--doux)}
+.case strong{display:block;font-size:18px;line-height:1.3;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.case.grande{grid-column:1/-1;padding:10px 12px}
+.case.grande strong{font-size:clamp(28px,8vw,34px);line-height:1.15}
+.graphe{display:grid;place-items:center;min-height:116px;border-radius:8px;color:var(--doux);font-size:13px;background:repeating-linear-gradient(0deg,transparent 0 28px,var(--trait) 28px 29px),var(--case)}
+.graphe span{background:var(--case);padding:2px 10px}
+.pied{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;border-top:1px solid var(--trait);padding-top:12px}
+.pied .doux{flex:1 1 210px;font-size:13px}
+.copier{font:inherit;font-weight:700;padding:10px 16px;min-height:44px;border:0;border-radius:8px;background:var(--orange);color:#160a03;cursor:pointer}
+.copier:hover{background:#ff7d3a}
+.copier:active{background:#e2540e}
+:focus-visible{outline:2px solid var(--texte);outline-offset:2px}
+.script{flex-basis:100%;width:100%;height:160px;font:12px/1.4 ui-monospace,monospace;background:var(--fond);color:var(--texte);border:1px solid var(--trait);border-radius:8px}
+.cadre{overflow-x:auto}
+.cadre+.doux{margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;text-align:right;border-top:1px solid var(--trait)}
+tr:first-child th{border-top:0;font-size:13px;color:var(--doux);font-weight:500;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;padding-left:14px}
+th:last-child,td:last-child{padding-right:14px}
+#systeme-zone{grid-column:1/-1;min-width:0}
+#systeme-zone .doux{font-size:13px}
+.bloc{background:var(--carte);border:1px solid var(--trait);border-radius:12px;padding:14px;display:grid;gap:16px}
+.bloc h3{font-size:15px;margin-bottom:8px}
+.bloc h3+.doux{margin:-6px 0 8px}
+.bloc .case .doux{font-size:12.5px;line-height:1.35}
+.quatre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.compteur{text-align:center;padding:10px}
+.compteur b{display:block;font-size:15px}
+.compteur svg{display:block;width:100%;max-width:150px;margin:4px auto 2px}
+.compteur strong{white-space:normal}
+.compteur strong small{font-size:14px;font-weight:500;color:var(--doux)}
+.voyants{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px}
+.voyants li{display:flex;align-items:flex-start;gap:10px;background:var(--case);border-radius:8px;padding:8px 10px;min-width:0}
+.voyants b{display:block;font-size:14px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.voyants .doux{display:block;line-height:1.35}
+.voyant{flex:none;width:11px;height:11px;margin-top:4px;border-radius:50%;background:var(--doux)}
+.voyant.vert{background:var(--hausse);box-shadow:0 0 8px rgb(61 220 132/.5)}
+.voyant.jaune{background:var(--attente);box-shadow:0 0 8px rgb(255 212 59/.5)}
+.voyant.rouge{background:var(--baisse);box-shadow:0 0 8px rgb(255 84 104/.5)}
+footer{padding-top:26px;padding-bottom:max(32px,env(safe-area-inset-bottom));display:grid;gap:8px}
+footer p{max-width:84ch}
+@media (max-width:619px){body::before{opacity:.11}}
+@media (min-width:620px){
+  .corps{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  .voyants{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+  .quatre{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (min-width:980px){
+  main{grid-template-columns:minmax(0,1fr) 350px;gap:24px}
+}
 </style>
 </head>
 <body>
 <header>
 <h1>Veille bourse</h1>
-<p class="doux">Projet d'étude. Aucun argent réel, aucun conseil en investissement.</p>
 <div id="etat" class="doux" role="status"><span id="point"></span><span id="passage">Recherche du dernier passage…</span></div>
+<p class="doux avis">Projet d'étude. Aucun argent réel, aucun conseil en investissement.</p>
 </header>
 <main>
+<div class="colonne">
 <section><h2>Signaux</h2><div id="signaux"></div></section>
 <section id="zone-test" hidden><h2>TEST</h2><p class="doux">Exemple fictif, tiré d'une fausse annonce. Il ne compte pas dans les statistiques.</p><div id="test"></div></section>
+</div>
+<div class="colonne">
 <section><h2>Prochaines annonces suivies</h2><div id="prochaines"></div></section>
 <section><h2>Statistiques</h2><div id="stats"></div></section>
 <section><h2>Analyses sans signal</h2><div id="sans"></div></section>
+</div>
+<section id="systeme-zone"><h2>État du système</h2><div id="systeme"></div></section>
 </main>
 <footer class="doux">
 <p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours a dépassé la limite d'entrée. « Annulé » : le cours a touché le stop après le signal, c'est définitif. Ces états sont vérifiés à chaque passage, avec des cours gratuits qui peuvent arriver en retard.</p>

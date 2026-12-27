@@ -26,6 +26,7 @@ import limites
 import notifications
 import passage_github
 import suivi
+import systeme
 from analyzer import SignalVerdict, count_votes, prefilter_announcements, public_text
 from db import get_connection, init_db, upsert_calendar_events
 from forecast_verify import scale_smt_to_biquote
@@ -515,6 +516,41 @@ class Rules(unittest.TestCase):
                 self.assertEqual(title, f"Annulé : Bitcoin en {way}")
                 for private in ("97", "103", "96", "104"):
                     self.assertNotIn(private, body)
+
+    def test_system_report_counts_only_real_things(self):
+        limites.count("ntfy")
+        limites.use("gemini")
+        limites.use("groq")
+        limites.announce("groq", 100, 88)   # the service has seen 12 calls, this program 1
+        limites.announce("gptoss", 100)
+        got = {c["nom"]: (c["utilise"], c["limite"]) for c in systeme.counters()}
+        self.assertEqual(got, {"Gemini": (1, None), "Qwen": (12, 100), "GPT-OSS": (0, 100), "ntfy": (1, None)})
+        refusal = type("Refus", (Exception,), {"code": 429})(
+            "{'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', 'quotaDimensions': {'model': 'x'}, 'quotaValue': '321'}")
+        limites.pause_if_rate_limited("gemini", refusal)
+        self.assertEqual(systeme.counters()[0]["limite"], 321)
+        with patch.object(limites, "today", return_value="2099-01-01"):
+            self.assertEqual({c["nom"]: (c["utilise"], c["limite"]) for c in systeme.counters()}["Qwen"], (0, 100))
+
+    def test_system_report_sources_and_month(self):
+        def run(collector, minutes, error=None):
+            t = (NOW - timedelta(minutes=minutes)).isoformat()
+            self.conn.execute("INSERT INTO collection_runs (started_at_utc, finished_at_utc, collector, status, fetched_count, "
+                              "inserted_count, updated_count, skipped_count, error_message) VALUES (?,?,?,?,1,3,0,0,?)",
+                              (t, t, collector, "partial" if error else "ok", error))
+        run("annonces_imprevues", 10)
+        run("annonces_imprevues", 5, "gdelt: HTTPError: 404; Kremlin: Timeout: x")
+        run("calendar_showmytrades", 5, "biquote (US): Timeout: x")
+        self.follow_case("hausse", [(5, 90, 100, 99)])
+        got = {s["nom"]: s for s in systeme.sources()}
+        self.assertEqual([n for n, s in got.items() if s["verif_utc"] and not s["ok"]], ["biquote", "GDELT (presse)", "Kremlin"])
+        self.assertEqual(got["Kremlin"]["succes_utc"], (NOW - timedelta(minutes=10)).isoformat())
+        self.assertIsNone(got["Yahoo Finance"]["verif_utc"])
+        report = systeme.build()
+        if NOW.astimezone(systeme.PARIS).day > 1:
+            m = report["mois"]
+            self.assertEqual((m["annonces"], m["analyses"], m["signaux"], m["annules"]), (6, 1, 1, 1))
+        self.assertNotRegex(json.dumps(report), r"97|103|gsk_|AIza|github_pat")
 
     def test_stock_symbol_company_size_and_liquidity(self):
         good = dict(quoteType="EQUITY", exchange="NYQ", country="United States", longName="Lockheed Martin Corporation", marketCap=1e11, traded=5e8)

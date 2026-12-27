@@ -534,9 +534,9 @@ def _call_groq_model(source: str, model: str, max_tokens: int, prompt: str) -> t
             temperature=0.0,
             max_tokens=max_tokens,
         )
-        limit = raw_resp.headers.get("x-ratelimit-limit-requests", "")
+        limit, left = (raw_resp.headers.get(f"x-ratelimit-{k}-requests", "") for k in ("limit", "remaining"))
         if limit.isdigit():
-            limites.set_cap(source, int(limit))
+            limites.announce(source, int(limit), int(left) if left.isdigit() else None)
         raw = (raw_resp.parse().choices[0].message.content or "").strip()
         return SignalVerdict.model_validate_json(_extract_json(raw)), raw, None
     except Exception as exc:

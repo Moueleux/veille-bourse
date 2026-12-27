@@ -14,6 +14,7 @@ import etat
 import lanceur
 import notifications
 import suivi
+import systeme
 from db import get_connection, init_db, insert_signal
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
@@ -128,6 +129,10 @@ def one_pass(kind: str, state: str) -> str:
     sent, failed = notifications.notify_new()
     if sent or failed:
         print(f"notifications : {sent} envoyée(s), {failed} en échec", flush=True)
+    try:
+        systeme.write()
+    except Exception as exc:  # the block on the site must never stop the monitoring
+        print(f"relevé du système en échec : {type(exc).__name__}", flush=True)
     # Save at once: a later failure must not lose this run.
     state = etat.save(state)
     export_history()
