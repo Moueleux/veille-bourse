@@ -24,6 +24,9 @@ FAKE = {
 }
 
 
+SIGNALS: dict[str, dict] = {}
+
+
 def run(which: str, notify: bool) -> bool:
     title, theme, domain = FAKE[which]
     now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -62,6 +65,7 @@ def run(which: str, notify: bool) -> bool:
     print(f"statut : {row['status']} | {row['status_reason']}")
     if row["status"] != "signal":
         return False
+    SIGNALS[which] = dict(row)
     print(f"{row['nom_actif']} ({row['symbol']}) en {row['direction']}, {row['horizon_jours']} j | accord {row['vote']} | volatilité {row['volatility_score']}/10")
     print("Pourquoi :", row["explication"])
     print("Risque   :", row["risque"])

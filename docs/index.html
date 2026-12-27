@@ -39,6 +39,9 @@ th,td{padding:10px 14px;text-align:right;white-space:nowrap;border-top:1px solid
 tr:first-child th{border-top:0;font-size:14px;color:var(--doux);font-weight:500}
 th:first-child,td:first-child{text-align:left}
 a{color:inherit;text-underline-offset:3px}
+.copier{font:inherit;font-size:14px;font-weight:600;margin-top:8px;padding:8px 14px;border-radius:8px;border:1px solid var(--trait);background:var(--fond);color:var(--texte);cursor:pointer}
+.copier:hover{border-color:var(--doux)}
+.script{width:100%;height:160px;margin-top:8px;font:12px/1.4 ui-monospace,monospace;background:var(--fond);color:var(--texte);border:1px solid var(--trait);border-radius:8px}
 footer{padding-top:36px;padding-bottom:40px}
 </style>
 </head>
@@ -50,14 +53,16 @@ footer{padding-top:36px;padding-bottom:40px}
 </header>
 <main>
 <section><h2>Signaux</h2><div id="signaux"></div></section>
+<section id="zone-test" hidden><h2>TEST</h2><p class="doux">Exemple fictif, tiré d'une fausse annonce. Il ne compte pas dans les statistiques.</p><div id="test"></div></section>
 <section><h2>Prochaines annonces suivies</h2><div id="prochaines"></div></section>
 <section><h2>Statistiques</h2><div id="stats"></div></section>
 <section><h2>Analyses sans signal</h2><div id="sans"></div></section>
 </main>
 <footer class="doux">
-<p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Groq, et Mistral quand il est accessible) sur une annonce de 15 minutes maximum. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours avait déjà dépassé la limite d'entrée.</p>
+<p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours avait déjà dépassé la limite d'entrée.</p>
 <p>Sources : <a href="https://showmytrades.com/tools/economic-calendar">Economic calendar by ShowMyTrades</a>, <a href="https://biquote.io">biquote</a>, <a href="https://www.gdeltproject.org/">The GDELT Project</a>, flux officiels. <a href="https://github.com/Moueleux/veille-bourse">Code et historique</a>.</p>
 </footer>
+<script src="pine.js"></script>
 <script src="site.js"></script>
 </body>
 </html>

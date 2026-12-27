@@ -1,6 +1,6 @@
 # Veille bourse
 
-Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, les faire analyser par des IA (Gemini, Groq, et Mistral si son API est accessible) et noter les signaux quand au moins deux sur trois sont d'accord. **Aucun argent réel, aucun conseil en investissement.**
+Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, les faire analyser par des IA (Gemini, Qwen et GPT-OSS, les deux dernières via Groq) et noter les signaux quand au moins deux sur trois sont d'accord. **Aucun argent réel, aucun conseil en investissement.**
 
 - Site : https://moueleux.github.io/veille-bourse/
 - Passage automatique prévu toutes les 5 minutes (lancé par cron-job.org, avec l'horaire de GitHub en secours).
@@ -19,4 +19,4 @@ Calendrier : [ShowMyTrades](https://showmytrades.com/tools/economic-calendar), [
 
 ## Utiliser sa propre copie
 
-Secrets à créer dans GitHub : `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY` (facultatif), `ETAT_CLE` (clé Fernet), `NTFY_SUJET` (nom secret du canal [ntfy](https://ntfy.sh/) pour les notifications). Tests hors ligne : `python -m unittest`.
+Secrets à créer dans GitHub : `GEMINI_API_KEY`, `GROQ_API_KEY`, `ETAT_CLE` (clé Fernet), `NTFY_SUJET` (nom secret du canal [ntfy](https://ntfy.sh/) pour les notifications). Tests hors ligne : `python -m unittest`.

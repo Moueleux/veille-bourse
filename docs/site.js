@@ -41,6 +41,26 @@ function source(r) {
   return a;
 }
 
+function copyButton(r) {
+  const button = el("button", "copier", "Copier le Pine Script");
+  const help = el("p", "doux", "À coller dans l'éditeur Pine de TradingView, sur le graphique de cet actif (1 ou 5 minutes).");
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    const script = pineScript(r);
+    try {
+      await navigator.clipboard.writeText(script);
+      button.textContent = "Copié";
+      setTimeout(() => { button.textContent = "Copier le Pine Script"; }, 2500);
+    } catch (e) {  // clipboard refused by the browser: show the text, already selected
+      const area = el("textarea", "script", script);
+      area.readOnly = true;
+      help.replaceWith(area);
+      area.select();
+    }
+  });
+  return el("div", "", button, help);
+}
+
 function list(target, items, empty) {
   $(target).replaceChildren(items.length ? el("ul", "liste", ...items) : el("div", "vide", empty));
 }
@@ -61,6 +81,7 @@ function analysis(r) {
   if (r.explication) li.append(el("p", "", r.explication));
   if (r.risque) li.append(el("p", "", el("strong", "", "Risque : "), r.risque));
   li.append(detail);
+  if (r.statut === "signal") li.append(copyButton(r));
   return li;
 }
 
@@ -92,6 +113,11 @@ async function refresh() {
       list("sans", rows.filter((r) => r.statut === "aucun signal").slice(0, 15).map(analysis), "Aucune analyse pour l'instant.");
       stats(rows);
     }).catch(() => { for (const id of ["signaux", "sans", "stats"]) if (!$(id).children.length) list(id, [], "Données indisponibles, nouvel essai dans 5 minutes."); }),
+    get(DATA + "test.csv").then((r) => r.text()).then((text) => {
+      const rows = parseCsv(text).filter((r) => r.campagne === "TEST");
+      list("test", rows.map(analysis), "");
+      $("zone-test").hidden = !rows.length;
+    }).catch(() => {}),
     get(DATA + "prochaines.json").then((r) => r.json()).then((rows) => {
       const next = rows.filter((r) => new Date(r.date_utc) > Date.now()).slice(0, 12);
       list("prochaines", next.map((r) => el("li", "",

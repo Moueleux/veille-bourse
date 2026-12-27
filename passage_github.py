@@ -16,9 +16,23 @@ import notifications
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
 UPCOMING = HISTORY.with_name("prochaines.json")
+TEST_FILE = HISTORY.with_name("test.csv")  # kept apart: never read by the statistics
 COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite",
            "nom", "vote", "explication", "risque")
 MAX_WATCH = timedelta(minutes=50)
+
+
+def public_row(r) -> tuple:
+    """One line of our own results: no price, forecast, figure or press headline."""
+    if r["source_kind"] == "calendar":
+        name, link = r["event_name"], ""
+    else:  # headlines belong to their publishers: publish the theme and the link only
+        name = f"nouvelle imprévue : {r['theme'] or 'autre'}" if r["source_kind"] == "imprevue" else "communiqué Fed/BCE"
+        uid = r["event_uid"] or ""
+        link = r["url"] or (uid if uid.startswith("http") else f"https://{uid}")
+    return (r["created_at_utc"], r["campagne"], r["forecast_status"], name, link, r["publication_age_minutes"],
+            r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "",
+           *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque")))
 
 
 def export_history(path: Path = HISTORY) -> int:
@@ -40,15 +54,7 @@ def export_history(path: Path = HISTORY) -> int:
         """SELECT s.*, n.url, n.theme FROM signals s LEFT JOIN news_items n ON n.item_uid = s.event_uid
            WHERE s.is_test = 0 ORDER BY s.id"""
     ):
-        if r["source_kind"] == "calendar":
-            name, link = r["event_name"], ""
-        else:  # headlines belong to their publishers: publish the theme and the link only
-            name = f"nouvelle imprévue : {r['theme'] or 'autre'}" if r["source_kind"] == "imprevue" else "communiqué Fed/BCE"
-            uid = r["event_uid"] or ""
-            link = r["url"] or (uid if uid.startswith("http") else f"https://{uid}")
-        row = (r["created_at_utc"], r["campagne"], r["forecast_status"], name, link, r["publication_age_minutes"],
-               r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "",
-               *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque")))
+        row = public_row(r)
         if (row[0], row[3], row[4]) not in known:
             rows.append(row)
     if rows or not path.exists():
@@ -73,6 +79,14 @@ def export_upcoming(path: Path = UPCOMING, now: datetime | None = None) -> None:
     )
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps([dict(r) for r in rows], ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def export_test(row: dict, path: Path = TEST_FILE) -> None:
+    line = list(public_row({**row, "campagne": "TEST", "url": "", "event_uid": "", "theme": ""}))
+    line[3], line[4] = "fausse annonce : commande de défense", ""
+    path.parent.mkdir(exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows([COLUMNS, line])
 
 
 def publish_history() -> None:
@@ -106,13 +120,17 @@ def one_pass(kind: str, state: str) -> str:
 
 
 def main() -> int:
+    if os.getenv("TEST_ANNONCE") == "true":
+        import essai_annonce
+        code = essai_annonce.main(notify=os.getenv("TEST_NOTIFICATION") == "true")
+        if essai_annonce.SIGNALS.get("us"):
+            export_test(essai_annonce.SIGNALS["us"])
+            publish_history()
+        return code
     if os.getenv("TEST_NOTIFICATION") == "true":
         notifications.send("Test réussi", "Les notifications de Veille bourse fonctionnent depuis GitHub.", 3, ("white_check_mark",))
         print("notification de test envoyée")
         return 0
-    if os.getenv("TEST_ANNONCE") == "true":
-        import essai_annonce
-        return essai_annonce.main(notify=True)
     state = etat.restore()
     lanceur.setup_log()
     began = datetime.now(timezone.utc)

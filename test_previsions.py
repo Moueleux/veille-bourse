@@ -59,7 +59,7 @@ class Rules(unittest.TestCase):
             p = patch.object(target, name, Path(self.tmp.name) / value)
             p.start()
             self.addCleanup(p.stop)
-        spacing = patch.dict(limites.MIN_SPACING_SECONDS, {"gemini": 0, "groq": 0, "mistral": 0})
+        spacing = patch.dict(limites.MIN_SPACING_SECONDS, {"gemini": 0, "groq": 0, "gptoss": 0})
         spacing.start()
         self.addCleanup(spacing.stop)
         self.conn = get_connection(self.path)
@@ -84,7 +84,7 @@ class Rules(unittest.TestCase):
         rows = self.poll(events, bq_events)
         return (rows, *self.candidates())
 
-    def run_with(self, direction="hausse", verdict=None, mistral=(None, "", "refus"), **snap):
+    def run_with(self, direction="hausse", verdict=None, third=(None, "", "refus"), **snap):
         v = verdict or SignalVerdict(actif="BTC-USD", direction=direction, horizon_jours=1, raisons=["x"])
         out = io.StringIO()
         with patch.object(analyze, "DEFAULT_DB_PATH", self.path), \
@@ -92,7 +92,7 @@ class Rules(unittest.TestCase):
              patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c[:max_select], {}, None)), \
              patch.object(analyze, "call_gemini_signal", return_value=(v, "{}", None)), \
              patch.object(analyze, "call_groq_signal", return_value=(v, "{}", None)), \
-             patch.object(analyze, "call_mistral_signal", return_value=mistral), \
+             patch.object(analyze, "call_third_signal", return_value=third), \
              patch.object(analyze, "fetch_market_snapshot", return_value={**SNAP, **snap}):
             self.assertEqual(analyze.run_analysis(), 0)
         return out.getvalue(), [dict(r) for r in self.conn.execute("SELECT * FROM signals ORDER BY id")]
@@ -321,9 +321,11 @@ class Rules(unittest.TestCase):
         self.collect([smt("Chicago PMI", "56.6", "57", "60")])
         actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms")], NOW)
         limites.set_cap("groq", 10)
+        limites.set_cap("gptoss", 10)
         self.assertEqual([x["source_kind"] for x in self.run_with()[1]], ["calendar"])
-        limites.set_cap("groq", 1)
-        limites.use("groq")
+        for source in ("groq", "gptoss"):
+            limites.set_cap(source, 1)
+            limites.use(source)
         self.assertEqual(limites.remaining_analyses(), 0)
 
     def test_gdelt_file_announced_too_early(self):
@@ -399,18 +401,28 @@ class Rules(unittest.TestCase):
         none, down = (None, "HTTP 402"), v("AUCUN", "rien", None)
         for answers, vote in (((v(), v(), v()), "3/3"), ((v(), v(), none), "2/3"), ((v(), down, v()), "2/3"), ((down, v(), v()), "2/3"),
                               ((v(), v(d="baisse"), v(h=3)), ""), ((v(), v("RTX"), none), ""), ((down, down, v()), ""), ((v(), none, none), "")):
-            agreeing, got, reason = count_votes(dict(zip(("Gemini", "Groq", "Mistral"), answers)))
+            agreeing, got, reason = count_votes(dict(zip(("Gemini", "Qwen", "GPT-OSS"), answers)))
             self.assertEqual((got, len(agreeing)), (vote, int(vote[:1] or 0)), reason)
-        self.assertTrue(count_votes({"Gemini": v(), "Groq": none, "Mistral": none})[2].startswith("erreur"))
+        self.assertTrue(count_votes({"Gemini": v(), "Qwen": none, "GPT-OSS": none})[2].startswith("erreur"))
 
-    def test_mistral_refusal_is_remembered_and_never_blocks(self):
-        with patch.dict("os.environ", {"MISTRAL_API_KEY": "k" * 12}), \
-             patch.object(analyzer.requests, "post", return_value=MagicMock(status_code=402)) as post:
-            for _ in range(3):
-                self.assertIsNone(analyzer.call_mistral_signal("x")[0])
-            self.assertEqual(post.call_count, 1)
-        self.assertFalse(limites.works("mistral"))
+    def test_third_ai_has_its_own_quota(self):
+        busy = type("Busy", (Exception,), {"status_code": 429})
+        client = MagicMock()
+        client.chat.completions.with_raw_response.create.side_effect = busy()
+        with patch.object(analyzer, "_get_groq_client", return_value=client):
+            self.assertIsNone(analyzer.call_third_signal("x")[0])
+        self.assertIsNotNone(limites.why_blocked("gptoss"))
+        self.assertIsNone(limites.why_blocked("groq"))
         self.assertGreater(limites.remaining_analyses(), 0)
+
+    def test_test_signal_is_published_apart(self):
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        sig = self.run_with()[1][0]
+        path = Path(self.tmp.name) / "test.csv"
+        passage_github.export_test({**sig, "is_test": 1}, path)
+        row = next(csv.DictReader(path.open(encoding="utf-8")))
+        self.assertEqual((row["campagne"], row["statut"], row["actif"], row["lien"]), ("TEST", "signal", "BTC-USD", ""))
+        self.assertNotIn("100.0", path.read_text())
 
     def test_stock_symbol_company_size_and_liquidity(self):
         good = dict(quoteType="EQUITY", exchange="NYQ", country="United States", longName="Lockheed Martin Corporation", marketCap=1e11, traded=5e8)
@@ -432,7 +444,7 @@ class Rules(unittest.TestCase):
                           explication="Une grosse commande peut augmenter ses ventes.", risque="La commande peut être annulée.")
         actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
         with patch.object(actions, "verify", return_value=("Lockheed Martin Corporation", "")):
-            sig = self.run_with(verdict=v, mistral=(v, "{}", None))[1][0]
+            sig = self.run_with(verdict=v, third=(v, "{}", None))[1][0]
         self.assertEqual((sig["status"], sig["vote"], sig["nom_actif"]), ("signal", "3/3", "Lockheed Martin Corporation"))
         title, body, *_ = notifications.compose(sig)
         self.assertEqual(title, "Signal : Lockheed Martin Corporation en hausse")
@@ -450,7 +462,7 @@ class Rules(unittest.TestCase):
         with patch.object(analyze, "DEFAULT_DB_PATH", self.path), patch.object(analyze, "console", Console(file=io.StringIO())), \
              patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c, {}, None)), \
              patch.object(analyze.sys, "stderr", io.StringIO()), \
-             patch.multiple(analyze, **{f"call_{n}_signal": MagicMock(return_value=(None, "", "503")) for n in ("gemini", "groq", "mistral")}):
+             patch.multiple(analyze, **{f"call_{n}_signal": MagicMock(return_value=(None, "", "503")) for n in ("gemini", "groq", "third")}):
             self.assertEqual(analyze.run_analysis(), 1)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM signals").fetchone()[0], 0)
         self.assertEqual(self.run_with()[1][0]["status"], "signal")  # next run

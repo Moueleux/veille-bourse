@@ -12,7 +12,6 @@ from typing import Any, Literal
 from dotenv import load_dotenv
 from google import genai
 from groq import Groq
-import requests
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import limites
@@ -28,7 +27,7 @@ MAX_PUBLICATION_AGE_MINUTES = 15
 
 GEMINI_MODEL = "models/gemini-3.5-flash-lite"
 GROQ_MODEL = "qwen/qwen3.8-27b"
-MISTRAL_MODEL = "mistral-medium-latest"
+THIRD_MODEL = "openai/gpt-oss-120b"  # served by Groq, with its own free quota
 MIN_VOTES = 2
 
 ASSETS_TEXT = "BTC-USD (bitcoin), ETH-USD (ether), GC=F (or), ou une grande ou moyenne action américaine ou française cotée"
@@ -65,7 +64,7 @@ class SignalVerdict(BaseModel):
 
 def _scrub(text: str) -> str:
     out = str(text)
-    for var in ("GEMINI_API_KEY", "GROQ_API_KEY", "MISTRAL_API_KEY"):
+    for var in ("GEMINI_API_KEY", "GROQ_API_KEY"):
         val = (os.getenv(var) or "").strip()
         if val:
             out = out.replace(val, f"[REDACTED:{var}]")
@@ -525,53 +524,33 @@ def call_gemini_signal(prompt: str) -> tuple[SignalVerdict | None, str, str | No
         return None, "", _scrub(f"{type(exc).__name__}: {exc}")
 
 
-def call_groq_signal(prompt: str) -> tuple[SignalVerdict | None, str, str | None]:
+def _call_groq_model(source: str, model: str, max_tokens: int, prompt: str) -> tuple[SignalVerdict | None, str, str | None]:
     try:
-        limites.use("groq")
+        limites.use(source)
         client = _get_groq_client()
         raw_resp = client.chat.completions.with_raw_response.create(
-            model=GROQ_MODEL,
+            model=model,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.0,
-            max_tokens=900,
+            max_tokens=max_tokens,
         )
         limit = raw_resp.headers.get("x-ratelimit-limit-requests", "")
         if limit.isdigit():
-            limites.set_cap("groq", int(limit))
-        resp = raw_resp.parse()
-        raw = (resp.choices[0].message.content or "").strip()
-        cleaned = _extract_json(raw)
-        verdict = SignalVerdict.model_validate_json(cleaned)
-        return verdict, raw, None
-    except (ValidationError, Exception) as exc:
-        limites.pause_if_rate_limited("groq", exc)
-        return None, "", _scrub(f"{type(exc).__name__}: {exc}")
-
-
-def call_mistral_signal(prompt: str) -> tuple[SignalVerdict | None, str, str | None]:
-    """Third voice. A refusal never blocks the two others; it is retried a few hours later."""
-    try:
-        key = (os.getenv("MISTRAL_API_KEY") or "").strip()
-        if not key:
-            return None, "", "clé absente"
-        limites.use("mistral")
-        resp = requests.post(
-            "https://api.mistral.ai/v1/chat/completions", timeout=30, headers={"Authorization": f"Bearer {key}"},
-            json={"model": MISTRAL_MODEL, "temperature": 0, "max_tokens": 900, "response_format": {"type": "json_object"},
-                  "messages": [{"role": "user", "content": prompt}]},
-        )
-        if resp.status_code in (401, 402, 403):
-            limites.mark_works("mistral", False)
-            limites.pause("mistral", 6 * 3600)
-            return None, "", f"accès API refusé par Mistral (HTTP {resp.status_code})"
-        if resp.status_code == 429:
-            limites.pause("mistral", 120)
-        resp.raise_for_status()
-        limites.mark_works("mistral", True)
-        raw = (resp.json()["choices"][0]["message"]["content"] or "").strip()
+            limites.set_cap(source, int(limit))
+        raw = (raw_resp.parse().choices[0].message.content or "").strip()
         return SignalVerdict.model_validate_json(_extract_json(raw)), raw, None
     except Exception as exc:
+        limites.pause_if_rate_limited(source, exc)
         return None, "", _scrub(f"{type(exc).__name__}: {exc}")
+
+
+def call_groq_signal(prompt: str) -> tuple[SignalVerdict | None, str, str | None]:
+    return _call_groq_model("groq", GROQ_MODEL, 900, prompt)
+
+
+def call_third_signal(prompt: str) -> tuple[SignalVerdict | None, str, str | None]:
+    # Its private reasoning counts in the answer length.
+    return _call_groq_model("gptoss", THIRD_MODEL, 2000, prompt)
 
 
 def count_votes(answers: dict[str, tuple[SignalVerdict | None, str | None]]) -> tuple[list[SignalVerdict], str, str]:

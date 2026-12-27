@@ -38,7 +38,6 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           ETAT_CLE: ${{ secrets.ETAT_CLE }}
           NTFY_SUJET: ${{ secrets.NTFY_SUJET }}
           TEST_ANNONCE: ${{ inputs.test_annonce }}

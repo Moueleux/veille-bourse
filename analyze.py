@@ -13,7 +13,7 @@ from rich.table import Table
 from analyzer import (
     GEMINI_MODEL,
     GROQ_MODEL,
-    MISTRAL_MODEL,
+    THIRD_MODEL,
     CALENDAR_RESERVE,
     MAX_ANALYSES_PER_RUN,
     MAX_PUBLICATION_AGE_MINUTES,
@@ -21,7 +21,7 @@ from analyzer import (
     build_analysis_prompt,
     call_gemini_signal,
     call_groq_signal,
-    call_mistral_signal,
+    call_third_signal,
     count_votes,
     get_recent_central_bank_headlines,
     prefilter_announcements,
@@ -41,7 +41,7 @@ from db import (
     insert_triage_run,
 )
 import actions
-from limites import remaining_analyses, take_lock, why_blocked, works
+from limites import remaining_analyses, take_lock, why_blocked
 from market_math import (
     PARIS_TZ,
     compute_trade_levels,
@@ -214,7 +214,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
         return 0
 
     # Two AIs at least are needed: otherwise keep the announcement for the next run.
-    blocked = why_blocked("gemini") or (None if works("mistral") else why_blocked("groq"))
+    blocked = why_blocked("gemini") or (why_blocked("groq") and why_blocked("gptoss"))
     if blocked:
         console.print(f"[yellow]Analyse reportée : {blocked}[/yellow]")
         print(f"analyse reportée : {blocked}", file=sys.stderr)
@@ -263,8 +263,8 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
     results_table.add_column("Âge pub.")
     results_table.add_column("Prév.")
     results_table.add_column("Gemini")
-    results_table.add_column("Groq")
-    results_table.add_column("Mistral")
+    results_table.add_column("Qwen")
+    results_table.add_column("GPT-OSS")
     results_table.add_column("Verdict")
     results_table.add_column("Détails")
 
@@ -273,9 +273,9 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
         prompt_text, prompt_sha = build_analysis_prompt(ev, headlines)
         gem_verdict, gem_raw, gem_err = call_gemini_signal(prompt_text)
         groq_verdict, groq_raw, groq_err = call_groq_signal(prompt_text)
-        mis_verdict, mis_raw, mis_err = call_mistral_signal(prompt_text)
+        third_verdict, third_raw, third_err = call_third_signal(prompt_text)
         agreeing, vote, consensus_reason = count_votes(
-            {"Gemini": (gem_verdict, gem_err), "Groq": (groq_verdict, groq_err), "Mistral": (mis_verdict, mis_err)}
+            {"Gemini": (gem_verdict, gem_err), "Qwen": (groq_verdict, groq_err), "GPT-OSS": (third_verdict, third_err)}
         )
 
         if consensus_reason.startswith("erreur"):
@@ -329,12 +329,12 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             "groq_direction": groq_verdict.direction if groq_verdict else None,
             "groq_horizon": groq_verdict.horizon_jours if groq_verdict else None,
             "groq_raisons_json": json.dumps(groq_verdict.raisons, ensure_ascii=False) if groq_verdict else None,
-            "mistral_model": MISTRAL_MODEL,
-            "mistral_raw": mis_raw or mis_err,
-            "mistral_actif": mis_verdict.actif if mis_verdict else None,
-            "mistral_direction": mis_verdict.direction if mis_verdict else None,
-            "mistral_horizon": mis_verdict.horizon_jours if mis_verdict else None,
-            "mistral_raisons_json": json.dumps(mis_verdict.raisons, ensure_ascii=False) if mis_verdict else None,
+            "ia3_model": THIRD_MODEL,
+            "ia3_raw": third_raw or third_err,
+            "ia3_actif": third_verdict.actif if third_verdict else None,
+            "ia3_direction": third_verdict.direction if third_verdict else None,
+            "ia3_horizon": third_verdict.horizon_jours if third_verdict else None,
+            "ia3_raisons_json": json.dumps(third_verdict.raisons, ensure_ascii=False) if third_verdict else None,
             "vote": vote or None,
             "campagne": CAMPAGNE,
             "status": "aucun signal",
@@ -459,7 +459,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             if groq_verdict
             else f"ERR: {groq_err}"
         )
-        mis_sum = f"{mis_verdict.actif}/{mis_verdict.direction}/{mis_verdict.horizon_jours}j" if mis_verdict else f"ERR: {mis_err}"
+        third_sum = f"{third_verdict.actif}/{third_verdict.direction}/{third_verdict.horizon_jours}j" if third_verdict else f"ERR: {third_err}"
         results_table.add_row(
             str(sig_id),
             ev["name"][:34],
@@ -467,7 +467,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             escape(label_tag),
             escape(gem_sum),
             escape(groq_sum),
-            escape(mis_sum),
+            escape(third_sum),
             record["status"],
             escape(detail),
         )
