@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import os
 import subprocess
 import sys
@@ -11,8 +12,10 @@ from pathlib import Path
 
 import etat
 import lanceur
+import notifications
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
+UPCOMING = HISTORY.with_name("prochaines.json")
 COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours")
 MAX_WATCH = timedelta(minutes=50)
 
@@ -49,10 +52,23 @@ def export_history(path: Path = HISTORY) -> int:
     return len(rows)
 
 
+def export_upcoming(path: Path = UPCOMING, now: datetime | None = None) -> None:
+    """Announcements this project will analyse (time, name, label), without any forecast or figure."""
+    day = (now or datetime.now(timezone.utc)).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = lanceur.query(
+        """SELECT DISTINCT event_time_utc AS date_utc, name AS annonce, currency AS devise, importance, forecast_status AS etiquette
+           FROM calendar_events WHERE source = 'showmytrades' AND event_time_utc BETWEEN ? AND ?
+             AND (forecast IS NOT NULL OR forecast_status = 'sans_chiffre') ORDER BY event_time_utc, name""",
+        day.isoformat(), (day + timedelta(days=7)).isoformat(),
+    )
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps([dict(r) for r in rows], ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
 def publish_history() -> None:
-    etat.git("add", "historique/signaux.csv")
+    etat.git("add", "historique")
     if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=etat.BASE).returncode:
-        etat.git("commit", "-m", "Historique des signaux")
+        etat.git("commit", "-m", "Mise à jour de l'historique")
         etat.git("pull", "--rebase", "origin", "main")
         etat.git("push", "origin", "HEAD:main")
 
@@ -68,14 +84,22 @@ def one_pass(kind: str, state: str) -> str:
     start, t0 = datetime.now(timezone.utc).replace(microsecond=0).isoformat(), time.monotonic()
     lanceur.one_pass(kind)
     summary(start, time.monotonic() - t0)
+    sent, failed = notifications.notify_new()
+    if sent or failed:
+        print(f"notifications : {sent} envoyée(s), {failed} en échec", flush=True)
     # Save at once: a later failure must not lose this run.
     state = etat.save(state)
     export_history()
+    export_upcoming()
     publish_history()
     return state
 
 
 def main() -> int:
+    if os.getenv("TEST_NOTIFICATION") == "true":
+        notifications.send("Test réussi", "Les notifications de Veille bourse fonctionnent depuis GitHub.", 3, ("white_check_mark",))
+        print("notification de test envoyée")
+        return 0
     state = etat.restore()
     lanceur.setup_log()
     began = datetime.now(timezone.utc)

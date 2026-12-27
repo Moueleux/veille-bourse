@@ -22,6 +22,7 @@ BASE = Path(__file__).resolve().parent
 BRANCH = "etat"
 BOT = {"NAME": "github-actions[bot]", "EMAIL": "41898282+github-actions[bot]@users.noreply.github.com"}
 FILES = ("data/cache_flux.json", "data/cache_showmytrades.json", "data/lanceur.json", "data/limites.json",
+         "data/notifications.json",
          "journal/veille.log", *(f"journal/veille.log.{i}" for i in range(1, 6)))
 
 

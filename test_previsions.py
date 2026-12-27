@@ -1,6 +1,7 @@
 """Tests hors ligne des règles de prévision. Lancer : .venv/bin/python -m unittest -v"""
 import io
 import zipfile
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ import forecast_verify
 import etat
 import lanceur
 import limites
+import notifications
 import passage_github
 from analyzer import SignalVerdict, prefilter_announcements
 from db import get_connection, init_db, upsert_calendar_events
@@ -361,6 +363,30 @@ class Rules(unittest.TestCase):
         self.conn.commit()
         passage_github.export_history(path)
         self.assertEqual(path.read_text(), text)
+
+    def test_notifications_once_with_retry_and_no_price(self):
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        self.run_with()
+        now = datetime.fromisoformat(self.conn.execute("SELECT created_at_utc FROM signals").fetchone()[0])
+        path = Path(self.tmp.name) / "n.json"
+        ok = MagicMock()
+        with patch.dict("os.environ", {"NTFY_SUJET": "x"}), \
+             patch.object(notifications.requests, "post", side_effect=[OSError(), ok]) as post:
+            results = [notifications.notify_new(now, path) for _ in range(3)]
+        self.assertEqual(results, [(0, 1), (1, 0), (0, 0)])
+        body = post.call_args.kwargs["json"]
+        self.assertEqual((body["title"], body["priority"]), ("Signal : Bitcoin en hausse", 4))
+        self.assertIn("[imprévue officielle]", body["message"])
+        for private in ("100", "oil firms"):
+            self.assertNotIn(private, json.dumps(body, ensure_ascii=False))
+
+    def test_public_upcoming_has_no_figures(self):
+        self.poll([smt("Chicago PMI", "56.6", "57", mins=0), smt("Consumer Confidence", mins=0)], at=NOW - timedelta(hours=1))
+        path = Path(self.tmp.name) / "h" / "p.json"
+        passage_github.export_upcoming(path, NOW)
+        rows = json.loads(path.read_text())
+        self.assertEqual([r["annonce"] for r in rows], ["Chicago PMI"])
+        self.assertNotIn("56.6", path.read_text())
 
     def test_state_survives_encryption(self):
         base, dest = Path(self.tmp.name) / "a", Path(self.tmp.name) / "b"

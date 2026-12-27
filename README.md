@@ -2,7 +2,8 @@
 
 Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, les faire analyser par deux IA (Gemini et Groq) et noter les signaux quand elles sont d'accord. **Aucun argent réel, aucun conseil en investissement.**
 
-- Passage automatique prévu toutes les 5 minutes (GitHub peut retarder ou sauter des passages).
+- Site : https://moueleux.github.io/veille-bourse/
+- Passage automatique prévu toutes les 5 minutes (lancé par cron-job.org, avec l'horaire de GitHub en secours).
 - Règles : accord des deux IA, annonce de 15 minutes maximum, statut « trop tard » si le cours a déjà dépassé la limite d'entrée.
 - Résultats : [`historique/signaux.csv`](historique/signaux.csv). Les cours, prévisions, chiffres et titres de presse n'y figurent pas, car ils appartiennent à leurs sources.
 - La base complète est conservée chiffrée dans la branche `etat`.
@@ -13,4 +14,4 @@ Calendrier : [ShowMyTrades](https://showmytrades.com/tools/economic-calendar), [
 
 ## Utiliser sa propre copie
 
-Secrets à créer dans GitHub : `GEMINI_API_KEY`, `GROQ_API_KEY`, `ETAT_CLE` (clé Fernet). Tests hors ligne : `python -m unittest`.
+Secrets à créer dans GitHub : `GEMINI_API_KEY`, `GROQ_API_KEY`, `ETAT_CLE` (clé Fernet), `NTFY_SUJET` (nom secret du canal [ntfy](https://ntfy.sh/) pour les notifications). Tests hors ligne : `python -m unittest`.

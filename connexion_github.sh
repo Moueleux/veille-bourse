@@ -10,7 +10,10 @@ gh repo view "$REPO" >/dev/null 2>&1 || gh repo create "$REPO" --public --descri
 grep -q '^ETAT_CLE=' .env || .venv/bin/python -c "
 from cryptography.fernet import Fernet
 s=open('.env').read(); open('.env','a').write(('' if s.endswith('\n') else '\n')+'ETAT_CLE='+Fernet.generate_key().decode()+'\n')"
-for K in GEMINI_API_KEY GROQ_API_KEY ETAT_CLE; do
+grep -q '^NTFY_SUJET=' .env || .venv/bin/python -c "
+import secrets
+open('.env','a').write('NTFY_SUJET=veille-'+''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(14))+'\n')"
+for K in GEMINI_API_KEY GROQ_API_KEY ETAT_CLE NTFY_SUJET; do
   .venv/bin/python -c "
 import sys; from dotenv import dotenv_values
 sys.stdout.write((dotenv_values('.env').get('$K') or '').strip())" | gh secret set "$K" -R "$REPO"

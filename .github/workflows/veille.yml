@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"   # décalé de l'heure pile, moment le plus chargé
   workflow_dispatch:
+    inputs:
+      test_notification:
+        description: Envoyer seulement une notification de test
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,4 +35,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ETAT_CLE: ${{ secrets.ETAT_CLE }}
+          NTFY_SUJET: ${{ secrets.NTFY_SUJET }}
+          TEST_NOTIFICATION: ${{ inputs.test_notification }}
         run: python passage_github.py

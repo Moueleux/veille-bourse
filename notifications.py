@@ -1,0 +1,65 @@
+"""Notifications gratuites via ntfy.sh. Le nom du canal est secret (NTFY_SUJET) : qui le connaît peut lire les messages.
+
+Contenu : actif, sens, durée et étiquette. Jamais de cours ni de titre de presse.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+from dotenv import load_dotenv
+
+import lanceur
+
+BASE = Path(__file__).resolve().parent
+SENT = BASE / "data" / "notifications.json"
+SITE = "https://moueleux.github.io/veille-bourse/"
+RETRY = timedelta(minutes=20)  # after that, an alert would come too late to be useful
+NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ether", "NVDA": "Nvidia", "TTE.PA": "TotalEnergies", "GC=F": "Or"}
+
+
+def send(title: str, message: str, priority: int = 3, tags: tuple[str, ...] = ()) -> None:
+    load_dotenv(BASE / ".env", override=False)
+    topic = (os.getenv("NTFY_SUJET") or "").strip()
+    if not topic:
+        raise RuntimeError("NTFY_SUJET absent")
+    requests.post(
+        "https://ntfy.sh/", timeout=15,
+        json={"topic": topic, "title": title, "message": message, "priority": priority, "tags": list(tags), "click": SITE},
+    ).raise_for_status()
+
+
+def compose(row) -> tuple[str, str, int, tuple[str, ...]]:
+    asset = NAMES.get(row["symbol"], row["symbol"])
+    days = f"{row['horizon_jours']} jour" + ("s" if (row["horizon_jours"] or 0) > 1 else "")
+    body = f"[{row['forecast_status']}] Durée visée : {days}. Test, aucun argent réel."
+    if row["status"] == "signal":
+        up = row["direction"] == "hausse"
+        return f"Signal : {asset} en {row['direction']}", body, 4, ("chart_with_upwards_trend" if up else "chart_with_downwards_trend",)
+    return f"Trop tard : {asset} en {row['direction']}", body + " Le cours a déjà dépassé la limite d'entrée.", 2, ("hourglass",)
+
+
+def notify_new(now: datetime | None = None, path: Path = SENT) -> tuple[int, int]:
+    """Return (sent, failed). Each result is sent once; a failure is retried at the next run."""
+    now = now or datetime.now(timezone.utc)
+    done = json.loads(path.read_text()) if path.exists() else []
+    sent = failed = 0
+    for row in lanceur.query(
+        "SELECT * FROM signals WHERE is_test = 0 AND status IN ('signal', 'trop tard') AND created_at_utc >= ? ORDER BY id",
+        (now - RETRY).replace(microsecond=0).isoformat(),
+    ):
+        if row["id"] in done:
+            continue
+        try:
+            send(*compose(row))
+        except Exception:  # a notification problem must never stop the monitoring
+            failed += 1
+            continue
+        done.append(row["id"])
+        sent += 1
+    if sent:
+        path.write_text(json.dumps(done[-200:]))
+    return sent, failed
