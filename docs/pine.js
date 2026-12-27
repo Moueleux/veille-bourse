@@ -63,6 +63,13 @@ bool  pret     = bonActif and bonneUnite and assezLoin and not na(limite) and no
 bool  tropTard = pret and sens * (auSignal - limite) > 0
 bool  termine  = timenow > fin
 
+// Stop touché après le signal : le signal reste annulé, même si le cours revient.
+// Dans la bougie en cours au moment du signal, seul le dernier cours compte : ses extrêmes peuvent dater d'avant.
+var bool stopTouche = false
+float pire = time >= heureSignal ? (sens > 0 ? low : high) : close
+if pret and time_close > heureSignal and time <= fin and sens * (pire - stop) <= 0
+    stopTouche := true
+
 // Dessin seulement : les zones partent de l'annonce, ou de 30 bougies en arrière pour rester visibles marché fermé.
 float annule = stop - sens * 0.50 * atrSignal
 float haut   = math.max(limite, stop, objectif, annule) + 0.80 * atrSignal
@@ -94,7 +101,7 @@ if dessin
     // Si le cours a déjà trop bougé, le stop peut dépasser la limite : il n'y a alors plus de zone d'entrée.
     bool entree = sens * (limite - stop) > 0
     float debutTard = entree ? limite : stop
-    if entree
+    if entree and not stopTouche
         zone(gauche, droite, stop, limite, color.green, "Tu peux entrer")
     if sens * (objectif - debutTard) > 0
         zone(gauche, droite, debutTard, objectif, color.orange, "Trop tard")
@@ -121,7 +128,7 @@ if barstate.islast
         ligne(1, "Limite d'entrée : " + str.tostring(limite, format.mintick), color.orange)
         ligne(2, "Stop : " + str.tostring(stop, format.mintick), color.red)
         ligne(3, "Objectif : " + str.tostring(objectif, format.mintick), color.lime)
-        ligne(4, termine ? "Terminé" : tropTard ? "Trop tard sur ces cours" : "En cours", tropTard or termine ? color.orange : color.white)
+        ligne(4, stopTouche ? "Annulé : stop touché" : termine ? "Terminé" : tropTard ? "Trop tard sur ces cours" : "En cours", stopTouche ? color.red : tropTard or termine ? color.orange : color.white)
         ligne(5, "Étude seulement, aucun argent réel", color.gray)
 `;
 }
