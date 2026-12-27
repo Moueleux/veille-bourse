@@ -1,2 +1,2 @@
-date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_jours,volatilite,nom,vote,explication,risque
-2026-12-27T20:10:06+00:00,TEST,imprévue officielle,fausse annonce : commande de défense,,3.22,signal,LMT,hausse,3,2,Lockheed Martin,3/3,Cette grosse commande publique garantit des revenus importants et durables pour l'entreprise.,Le cours pourrait stagner si les investisseurs avaient déjà anticipé cette bonne nouvelle.
+date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_jours,volatilite,nom,vote,explication,risque,etat,etat_utc
+2026-12-27T20:52:49+00:00,TEST,imprévue officielle,fausse annonce : commande de défense,,3.18,signal,LMT,hausse,3,2,Lockheed Martin,3/3,"L'obtention de ce contrat historique garantit des revenus importants et durables pour l'entreprise, ce qui rassure les investisseurs.",La valeur boursière pourrait stagner si les coûts de production augmentent ou si le budget global est réduit plus tard.,,
