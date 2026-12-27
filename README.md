@@ -8,6 +8,10 @@ Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, l
 - Résultats : [`historique/signaux.csv`](historique/signaux.csv). Les cours, prévisions, chiffres et titres de presse n'y figurent pas, car ils appartiennent à leurs sources.
 - La base complète est conservée chiffrée dans la branche `etat`.
 
+## Widget Mac
+
+Avec [Übersicht](https://tracesof.net/uebersicht/) (gratuit) : `widget-mac/installer.sh`. Pour le retirer : `widget-mac/installer.sh retirer`.
+
 ## Sources
 
 Calendrier : [ShowMyTrades](https://showmytrades.com/tools/economic-calendar), [biquote](https://biquote.io). Presse mondiale : [The GDELT Project](https://www.gdeltproject.org/). Flux officiels : Fed, BCE, Maison-Blanche, USTR, département de la Défense des États-Unis, Commission européenne, Conseil de l'UE, gouvernement britannique (Open Government Licence), Kremlin (CC BY 4.0), VOA, NVIDIA. Cours : Yahoo Finance via yfinance.
