@@ -1,4 +1,5 @@
 """Tests hors ligne des règles de prévision. Lancer : .venv/bin/python -m unittest -v"""
+import csv
 import io
 import zipfile
 import json
@@ -356,6 +357,8 @@ class Rules(unittest.TestCase):
         self.assertEqual((passage_github.export_history(path), passage_github.export_history(path)), (2, 0))
         text = path.read_text()
         self.assertIn("nouvelle imprévue : sanctions,https://a.com/x", text)
+        with path.open(encoding="utf-8") as f:
+            self.assertEqual({r["volatilite"] for r in csv.DictReader(f)}, {"5"})
         self.assertIn("Chicago PMI", text)
         for private in (title, "56.6", "60", "100.0", "101.0"):
             self.assertNotIn(private, text.replace(NOW.isoformat()[:10], ""), private)

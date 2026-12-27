@@ -16,7 +16,7 @@ import notifications
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
 UPCOMING = HISTORY.with_name("prochaines.json")
-COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours")
+COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite")
 MAX_WATCH = timedelta(minutes=50)
 
 
@@ -38,7 +38,7 @@ def export_history(path: Path = HISTORY) -> int:
             uid = r["event_uid"] or ""
             link = r["url"] or (uid if uid.startswith("http") else f"https://{uid}")
         row = (r["created_at_utc"], r["campagne"], r["forecast_status"], name, link, r["publication_age_minutes"],
-               r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "")
+               r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "")
         if (row[0], row[3], row[4]) not in known:
             rows.append(row)
     if rows or not path.exists():

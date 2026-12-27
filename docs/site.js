@@ -56,7 +56,7 @@ function analysis(r) {
   }
   li.append(el("div", "haut", el("span", cls, title), el("span", "doux", when(r.date_utc))));
   const detail = el("p", "doux", `[${LABELS[r.etiquette] || r.etiquette}] `);
-  if (r.statut !== "aucun signal") detail.append(source(r));
+  if (r.statut !== "aucun signal") detail.append(source(r), r.volatilite ? ` · volatilité ${r.volatilite}/10` : "");
   if (r.campagne !== "standard") detail.append(` (${r.campagne})`);
   li.append(detail);
   return li;
