@@ -1,9 +1,11 @@
 """Tests hors ligne des règles de prévision. Lancer : .venv/bin/python -m unittest -v"""
 import io
+import zipfile
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from rich.console import Console
@@ -317,6 +319,20 @@ class Rules(unittest.TestCase):
         limites.set_cap("groq", 1)
         limites.use("groq")
         self.assertEqual(limites.remaining_analyses(), 0)
+
+    def test_gdelt_file_announced_too_early(self):
+        base = "http://data.gdeltproject.org/gdeltv2/"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("a.csv", "")
+        missing = SimpleNamespace(status_code=404)
+        index = SimpleNamespace(status_code=200, text=f"1 x {base}20261227000000.gkg.csv.zip", raise_for_status=lambda: None)
+        older = SimpleNamespace(status_code=200, content=buffer.getvalue(), raise_for_status=lambda: None)
+        previous = f"{base}20261226234500.gkg.csv.zip"
+        with patch.object(actualites, "http_get", side_effect=[index, missing, older]):
+            self.assertEqual(actualites._fetch_gdelt({}), ([], {"file": previous}))
+        with patch.object(actualites, "http_get", side_effect=[index, missing]):  # already read: no second download
+            self.assertEqual(actualites._fetch_gdelt({"file": previous}), ([], {"file": previous}))
 
     def test_gdelt_needs_exact_time(self):
         def line(extra):

@@ -171,6 +171,13 @@ def _fetch_gdelt(seen: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, 
     if not url.startswith("http://data.gdeltproject.org/gdeltv2/"):
         raise ValueError("adresse GDELT inattendue")
     resp = http_get("gdelt", url, headers=HEADERS, timeout=40)
+    if resp.status_code == 404:
+        # The index is sometimes published a few minutes before its file: read the previous one, retry this one later.
+        stamp = datetime.strptime(re.search(r"(\d{14})", url)[1], "%Y%m%d%H%M%S") - timedelta(minutes=15)
+        url = re.sub(r"\d{14}", f"{stamp:%Y%m%d%H%M%S}", url)
+        if url == seen.get("file"):
+            return [], seen
+        resp = http_get("gdelt", url, headers=HEADERS, timeout=40)
     resp.raise_for_status()
     archive = zipfile.ZipFile(io.BytesIO(resp.content))
     member = archive.infolist()[0]
