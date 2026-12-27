@@ -31,7 +31,11 @@ p{margin:6px 0}
 .liste li:first-child{border-top:0}
 .haut{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px}
 .titre{font-weight:600;overflow-wrap:anywhere}
-.hausse{color:var(--hausse)}.baisse{color:var(--baisse)}.tard{color:var(--attente)}
+.hausse{color:var(--hausse)}.baisse{color:var(--baisse)}
+.statut{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:6px 0}
+.badge{font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;border:1px solid currentColor}
+.badge.actif{color:var(--hausse)}.badge.retard{color:var(--attente)}.badge.annule{color:var(--baisse)}
+.chiffres{font-variant-numeric:tabular-nums}
 .vide{padding:18px 16px;background:var(--carte);border:1px solid var(--trait);border-radius:10px;color:var(--doux)}
 .cadre{overflow-x:auto;background:var(--carte);border:1px solid var(--trait);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -59,7 +63,7 @@ footer{padding-top:36px;padding-bottom:40px}
 <section><h2>Analyses sans signal</h2><div id="sans"></div></section>
 </main>
 <footer class="doux">
-<p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours avait déjà dépassé la limite d'entrée.</p>
+<p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours a dépassé la limite d'entrée. « Annulé » : le cours a touché le stop après le signal, c'est définitif. Ces états sont vérifiés à chaque passage, avec des cours gratuits qui peuvent arriver en retard.</p>
 <p>Sources : <a href="https://showmytrades.com/tools/economic-calendar">Economic calendar by ShowMyTrades</a>, <a href="https://biquote.io">biquote</a>, <a href="https://www.gdeltproject.org/">The GDELT Project</a>, flux officiels. <a href="https://github.com/Moueleux/veille-bourse">Code et historique</a>.</p>
 </footer>
 <script src="pine.js"></script>

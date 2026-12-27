@@ -25,6 +25,7 @@ import lanceur
 import limites
 import notifications
 import passage_github
+import suivi
 from analyzer import SignalVerdict, count_votes, prefilter_announcements, public_text
 from db import get_connection, init_db, upsert_calendar_events
 from forecast_verify import scale_smt_to_biquote
@@ -419,10 +420,101 @@ class Rules(unittest.TestCase):
         actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
         sig = self.run_with()[1][0]
         path = Path(self.tmp.name) / "test.csv"
-        passage_github.export_test({**sig, "is_test": 1}, path)
+        self.conn.execute("DELETE FROM signals")
+        self.conn.commit()
+        passage_github.record_test(sig)
+        self.assertEqual(passage_github.export_history(Path(self.tmp.name) / "vide.csv"), 0)
+        passage_github.export_test(path)
         row = next(csv.DictReader(path.open(encoding="utf-8")))
         self.assertEqual((row["campagne"], row["statut"], row["actif"], row["lien"]), ("TEST", "signal", "BTC-USD", ""))
         self.assertNotIn("100.0", path.read_text())
+
+    def follow_case(self, direction, bars, at=20, days=1, symbol="BTC-USD", status="signal"):
+        """Signal at price 100 (ATR 4): stop 97 and limit 101 when rising, 103 and 99 when falling.
+        Bars are written for a rise (minutes after the signal, low, high, close) and mirrored for a fall."""
+        t0 = NOW - timedelta(minutes=30)
+        levels = compute_trade_levels(100.0, 4.0, direction, days, t0, 100.0)
+        self.conn.execute("DELETE FROM signals")
+        self.conn.execute(
+            """INSERT INTO signals (created_at_utc, created_at_paris, run_date_paris, is_test, status, symbol, direction, horizon_jours,
+                 source_kind, event_name, event_uid, entry_limit, stop_loss, take_profit, expires_at_utc, campagne, forecast_status,
+                 prompt_version, prompt_sha256, prompt_text, event_time_paris, status_reason, gemini_model, groq_model)
+               VALUES (?, '', '', 0, ?, ?, ?, ?, 'calendar', 'Chicago PMI', 'u1', ?, ?, ?, ?, 'test quota max', 'confirmée', '', '', '', '', '', '', '')""",
+            (t0.isoformat(), status, symbol, direction, days, levels["entry_limit"], levels["stop_loss"], levels["take_profit"], levels["expires_at_utc"]))
+        self.conn.commit()
+        return self.follow_again(bars, at)
+
+    def follow_again(self, bars, at=20):
+        t0 = NOW - timedelta(minutes=30)
+        falling = self.conn.execute("SELECT direction FROM signals").fetchone()[0] == "baisse"
+        made = [(t0 + timedelta(minutes=m), timedelta(minutes=1), *((200 - hi, 200 - lo, 200 - c) if falling else (lo, hi, c)))
+                for m, lo, hi, c in bars]
+        with patch.object(suivi, "fetch_bars", return_value=made) as fetch:
+            self.counts = suivi.follow(t0 + timedelta(minutes=at))
+        self.fetched = fetch.called
+        return self.conn.execute("SELECT * FROM signals").fetchone()
+
+    def test_stop_cancels_for_good_both_directions(self):
+        quiet, touched, back = (1, 99, 100.5, 100), (5, 96.9, 100, 99), (9, 100, 100.5, 100.2)
+        for way in ("hausse", "baisse"):
+            with self.subTest(way):
+                self.assertFalse(self.follow_case(way, [quiet])["etat"])
+                r = self.follow_again([quiet, touched, back])
+                self.assertEqual((r["etat"], self.counts), ("annulé", (1, 1, 0)))
+                self.assertEqual(datetime.fromisoformat(r["etat_utc"]), NOW - timedelta(minutes=25))
+                self.assertEqual(self.follow_again([quiet, back])["etat"], "annulé")  # the price came back
+                self.assertFalse(self.fetched)
+                self.assertEqual(self.follow_case(way, [(5, 97, 100, 99)])["etat"], "annulé")  # exactly the stop
+                # Before the signal, or inside the bar running at the signal: only its close counts.
+                self.assertFalse(self.follow_case(way, [(-5, 90, 100, 99), (-0.5, 90, 100, 99), quiet])["etat"])
+                self.assertEqual(self.follow_case(way, [(-0.5, 90, 100, 96), quiet])["etat"], "annulé")
+
+    def test_limit_passed_is_too_late_until_price_returns(self):
+        for way in ("hausse", "baisse"):
+            with self.subTest(way):
+                self.assertEqual(self.follow_case(way, [(1, 100, 102, 101.5)])["etat"], "trop tard")
+                self.assertEqual(self.follow_again([(1, 100, 102, 101.5), (2, 100, 101, 100.4)])["etat"], "")
+                r = self.follow_again([(1, 100, 102, 101.5), (2, 96, 101, 96.5), (3, 101, 103, 102)])
+                self.assertEqual(r["etat"], "annulé")
+                self.assertEqual(self.follow_case(way, [(1, 96, 102, 100)], status="trop tard")["etat"], "annulé")
+
+    def test_follow_after_end_closed_market_and_network_error(self):
+        late = [(1, 99, 100.5, 100), (24 * 60 + 5, 90, 100, 95)]
+        self.assertFalse(self.follow_case("hausse", late, at=24 * 60 + 10)["etat"])  # touched after the end
+        with patch.object(suivi, "is_market_open", return_value=(False, "")):
+            self.follow_case("hausse", [(1, 99, 100.5, 100)])
+            self.follow_again([(1, 99, 100.5, 100)], at=25)
+            self.assertFalse(self.fetched)
+        with patch.object(suivi, "fetch_bars", side_effect=OSError()):
+            self.assertEqual(suivi.follow(NOW), (0, 0, 1))
+        self.assertEqual(self.follow_again([(1, 90, 100, 99)])["etat"], "annulé")  # caught up at the next run
+
+    def test_cancelled_is_published_and_notified_once(self):
+        path, sent = Path(self.tmp.name) / "h.csv", Path(self.tmp.name) / "n.json"
+        for way in ("hausse", "baisse"):
+            with self.subTest(way):
+                for f in (path, sent):
+                    f.unlink(missing_ok=True)
+                self.follow_case(way, [(1, 99, 100.5, 100)])
+                self.assertEqual(passage_github.export_history(path), 1)
+                self.follow_again([(5, 96, 100, 99)])
+                self.assertEqual(passage_github.export_history(path), 0)
+                row, = csv.DictReader(io.StringIO(path.read_text(encoding="utf-8")))
+                self.assertEqual((row["statut"], row["etat"]), ("signal", "annulé"))
+                self.conn.execute("UPDATE signals SET etat = ''")  # even then, the public state never goes back
+                self.conn.commit()
+                before = path.read_text()
+                passage_github.export_history(path)
+                self.assertEqual(path.read_text(), before)
+                self.conn.execute("UPDATE signals SET etat = 'annulé'")
+                self.conn.commit()
+                with patch.object(notifications, "send") as send:
+                    now = NOW - timedelta(minutes=5)
+                    self.assertEqual([notifications.notify_new(now, sent)[0] for _ in range(2)], [1, 0])
+                title, body, *_ = send.call_args.args
+                self.assertEqual(title, f"Annulé : Bitcoin en {way}")
+                for private in ("97", "103", "96", "104"):
+                    self.assertNotIn(private, body)
 
     def test_stock_symbol_company_size_and_liquidity(self):
         good = dict(quoteType="EQUITY", exchange="NYQ", country="United States", longName="Lockheed Martin Corporation", marketCap=1e11, traded=5e8)

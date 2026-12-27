@@ -13,12 +13,14 @@ from pathlib import Path
 import etat
 import lanceur
 import notifications
+import suivi
+from db import get_connection, init_db, insert_signal
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
 UPCOMING = HISTORY.with_name("prochaines.json")
 TEST_FILE = HISTORY.with_name("test.csv")  # kept apart: never read by the statistics
 COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite",
-           "nom", "vote", "explication", "risque")
+           "nom", "vote", "explication", "risque", "etat", "etat_utc")
 MAX_WATCH = timedelta(minutes=50)
 
 
@@ -32,40 +34,38 @@ def public_row(r) -> tuple:
         link = r["url"] or (uid if uid.startswith("http") else f"https://{uid}")
     return (r["created_at_utc"], r["campagne"], r["forecast_status"], name, link, r["publication_age_minutes"],
             r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "",
-           *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque")))
+           *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque", "etat", "etat_utc")))
 
 
 def export_history(path: Path = HISTORY) -> int:
-    """Append new analyses to the public history. Our own results only: no price, forecast, figure or press headline."""
-    known = set()
+    """Add new analyses to the public history and update the state of past ones. Past lines are never removed."""
+    lines, changed = [], not path.exists()
     if path.exists():
         with path.open(encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
-            old = list(reader)
-            outdated = tuple(reader.fieldnames or ()) != COLUMNS
-        known = {(r["date_utc"], r["annonce"], r["lien"]) for r in old}
-        if outdated:  # columns were added: keep every past line
-            with path.open("w", encoding="utf-8", newline="") as f:
-                writer = csv.DictWriter(f, COLUMNS, restval="", extrasaction="ignore")
-                writer.writeheader()
-                writer.writerows(old)
-    rows = []
+            lines = [{c: r.get(c) or "" for c in COLUMNS} for r in reader]
+            changed = tuple(reader.fieldnames or ()) != COLUMNS  # columns were added
+    known = {(r["date_utc"], r["annonce"], r["lien"]): r for r in lines}
+    added = 0
     for r in lanceur.query(
         """SELECT s.*, n.url, n.theme FROM signals s LEFT JOIN news_items n ON n.item_uid = s.event_uid
            WHERE s.is_test = 0 ORDER BY s.id"""
     ):
-        row = public_row(r)
-        if (row[0], row[3], row[4]) not in known:
-            rows.append(row)
-    if rows or not path.exists():
+        line = dict(zip(COLUMNS, public_row(r)))
+        old = known.get((line["date_utc"], line["annonce"], line["lien"]))
+        if old is None:
+            lines.append(line)
+            added += 1
+        elif old["etat"] != suivi.CANCELLED and old["etat"] != line["etat"]:  # cancelled is final
+            old.update(etat=line["etat"], etat_utc=line["etat_utc"])
+            changed = True
+    if added or changed:
         path.parent.mkdir(exist_ok=True)
-        fresh = not path.exists()
-        with path.open("a", encoding="utf-8", newline="") as f:
-            writer = csv.writer(f)
-            if fresh:
-                writer.writerow(COLUMNS)
-            writer.writerows(rows)
-    return len(rows)
+        with path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, COLUMNS)
+            writer.writeheader()
+            writer.writerows(lines)
+    return added
 
 
 def export_upcoming(path: Path = UPCOMING, now: datetime | None = None) -> None:
@@ -81,12 +81,26 @@ def export_upcoming(path: Path = UPCOMING, now: datetime | None = None) -> None:
     path.write_text(json.dumps([dict(r) for r in rows], ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def export_test(row: dict, path: Path = TEST_FILE) -> None:
-    line = list(public_row({**row, "campagne": "TEST", "url": "", "event_uid": "", "theme": ""}))
-    line[3], line[4] = "fausse annonce : commande de défense", ""
+def record_test(row: dict) -> None:
+    """Keep the TEST signal in the encrypted database (is_test = 1), so that it is followed like a real one."""
+    conn = get_connection(lanceur.DB_PATH)
+    try:
+        init_db(conn)
+        insert_signal(conn, {k: v for k, v in row.items() if k not in ("id", "outcome_status")} | {"is_test": 1, "campagne": "TEST"})
+    finally:
+        conn.close()
+
+
+def export_test(path: Path = TEST_FILE) -> None:
+    rows = lanceur.query("SELECT *, '' AS url, '' AS theme FROM signals WHERE is_test = 1 AND campagne = 'TEST' ORDER BY id DESC LIMIT 1")
+    if not rows:
+        return
+    line = dict(zip(COLUMNS, public_row(rows[0]))) | {"annonce": "fausse annonce : commande de défense", "lien": ""}
     path.parent.mkdir(exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as f:
-        csv.writer(f).writerows([COLUMNS, line])
+        writer = csv.DictWriter(f, COLUMNS)
+        writer.writeheader()
+        writer.writerow(line)
 
 
 def publish_history() -> None:
@@ -108,12 +122,16 @@ def one_pass(kind: str, state: str) -> str:
     start, t0 = datetime.now(timezone.utc).replace(microsecond=0).isoformat(), time.monotonic()
     lanceur.one_pass(kind)
     summary(start, time.monotonic() - t0)
+    followed, cancelled, unread = suivi.follow()
+    if followed or unread:
+        print(f"suivi : {followed} signal(aux), {cancelled} annulé(s), {unread} cours en échec", flush=True)
     sent, failed = notifications.notify_new()
     if sent or failed:
         print(f"notifications : {sent} envoyée(s), {failed} en échec", flush=True)
     # Save at once: a later failure must not lose this run.
     state = etat.save(state)
     export_history()
+    export_test()
     export_upcoming()
     publish_history()
     return state
@@ -122,9 +140,12 @@ def one_pass(kind: str, state: str) -> str:
 def main() -> int:
     if os.getenv("TEST_ANNONCE") == "true":
         import essai_annonce
+        state = etat.restore()  # first: the AI calls of the TEST count in the real quotas
         code = essai_annonce.main(notify=os.getenv("TEST_NOTIFICATION") == "true")
         if essai_annonce.SIGNALS.get("us"):
-            export_test(essai_annonce.SIGNALS["us"])
+            record_test(essai_annonce.SIGNALS["us"])
+            etat.save(state)
+            export_test()
             publish_history()
         return code
     if os.getenv("TEST_NOTIFICATION") == "true":

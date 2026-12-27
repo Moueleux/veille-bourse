@@ -44,23 +44,32 @@ def compose(row) -> tuple[str, str, int, tuple[str, ...]]:
     return f"{test}Trop tard : {asset} en {row['direction']}", "Le cours a déjà dépassé la limite d'entrée.\n" + body, 2, ("hourglass",)
 
 
+def compose_cancelled(row) -> tuple[str, str, int, tuple[str, ...]]:
+    asset = FIXED.get(row["symbol"]) or row["nom_actif"] or row["symbol"]
+    test = "TEST : " if row["is_test"] else ""
+    return (f"{test}Annulé : {asset} en {row['direction']}",
+            "Le cours a touché le stop. Ce signal est annulé, même si le cours revient.\nAucun argent réel.", 4, ("no_entry",))
+
+
 def notify_new(now: datetime | None = None, path: Path = SENT) -> tuple[int, int]:
     """Return (sent, failed). Each result is sent once; a failure is retried at the next run."""
     now = now or datetime.now(timezone.utc)
     done = json.loads(path.read_text()) if path.exists() else []
     sent = failed = 0
-    for row in lanceur.query(
-        "SELECT * FROM signals WHERE is_test = 0 AND status IN ('signal', 'trop tard') AND created_at_utc >= ? ORDER BY id",
-        (now - RETRY).replace(microsecond=0).isoformat(),
-    ):
-        if row["id"] in done:
+    since = (now - RETRY).replace(microsecond=0).isoformat()
+    todo = [(r["id"], compose, r) for r in lanceur.query(
+        "SELECT * FROM signals WHERE is_test = 0 AND status IN ('signal', 'trop tard') AND created_at_utc >= ? ORDER BY id", since)]
+    todo += [(f"annulé-{r['id']}", compose_cancelled, r) for r in lanceur.query(
+        "SELECT * FROM signals WHERE status = 'signal' AND etat = 'annulé' AND etat_vu_utc >= ? ORDER BY id", since)]
+    for key, message, row in todo:
+        if key in done:
             continue
         try:
-            send(*compose(row))
+            send(*message(row))
         except Exception:  # a notification problem must never stop the monitoring
             failed += 1
             continue
-        done.append(row["id"])
+        done.append(key)
         sent += 1
     if sent:
         path.write_text(json.dumps(done[-200:]))

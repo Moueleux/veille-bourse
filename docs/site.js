@@ -41,6 +41,39 @@ function source(r) {
   return a;
 }
 
+function remaining(ms) {
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), pad = (n) => String(n).padStart(2, "0");
+  const h = pad(Math.floor((s % 86400) / 3600)), m = pad(Math.floor((s % 3600) / 60));
+  return d ? `${d} j ${h} h ${m}` : `${h}:${m}:${pad(s % 60)}`;
+}
+
+// Même règle dans le widget du Mac (widget-mac/veille-bourse.jsx).
+function status(r, now) {
+  const end = new Date(r.date_utc).getTime() + Number(r.horizon_jours || 0) * 86400000;
+  if (r.etat === "annulé") {
+    const left = end - new Date(r.etat_utc).getTime();
+    return {cls: "annule", text: "Annulé : stop touché", timer: left > 0 ? `minuteur arrêté à ${remaining(left)}` : "minuteur arrêté"};
+  }
+  if (r.statut === "trop tard") return {cls: "retard", text: "Trop tard", timer: ""};
+  if (now >= end) return {cls: "annule", text: "Terminé", timer: ""};
+  if (r.etat === "trop tard") return {cls: "retard", text: "Trop tard", timer: remaining(end - now)};
+  return {cls: "actif", text: "Actif", timer: remaining(end - now)};
+}
+
+const cards = new Map();  // card -> its update, every second
+function statusLine(r) {
+  const badge = el("span"), timer = el("span", "doux chiffres"), line = el("div", "statut", badge, timer);
+  const update = () => {
+    const s = status(r, Date.now());
+    badge.className = `badge ${s.cls}`;
+    if (badge.textContent !== s.text) badge.textContent = s.text;
+    timer.textContent = s.timer;
+  };
+  update();
+  cards.set(line, update);
+  return line;
+}
+
 function copyButton(r) {
   const button = el("button", "copier", "Copier le Pine Script");
   const help = el("p", "doux", "À coller dans l'éditeur Pine de TradingView, sur le graphique de cet actif (1 ou 5 minutes).");
@@ -70,11 +103,11 @@ function analysis(r) {
   let title = source(r), cls = "titre";
   if (r.statut !== "aucun signal") {
     const days = `${r.horizon_jours} jour${r.horizon_jours > 1 ? "s" : ""}`;
-    const late = r.statut === "trop tard";
-    title = `${late ? "Trop tard : " : ""}${NAMES[r.actif] || r.nom || r.actif} en ${r.direction}, sur ${days}`;
-    cls += ` ${late ? "tard" : r.direction}`;
+    title = `${NAMES[r.actif] || r.nom || r.actif} en ${r.direction}, sur ${days}`;
+    cls += ` ${r.direction}`;
   }
   li.append(el("div", "haut", el("span", cls, title), el("span", "doux", when(r.date_utc))));
+  if (r.statut !== "aucun signal") li.append(statusLine(r));
   const detail = el("p", "doux", `[${LABELS[r.etiquette] || r.etiquette}] `);
   if (r.statut !== "aucun signal") detail.append(source(r), r.volatilite ? ` · volatilité ${r.volatilite}/10` : "", r.vote ? ` · accord de ${r.vote} IA` : "");
   if (r.campagne !== "standard") detail.append(` (${r.campagne})`);
@@ -134,5 +167,6 @@ async function refresh() {
 }
 
 refresh();
+setInterval(() => { for (const [line, update] of cards) line.isConnected ? update() : cards.delete(line); }, 1000);
 setInterval(() => { if (!document.hidden) refresh(); }, 5 * 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

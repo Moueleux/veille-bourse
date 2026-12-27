@@ -288,6 +288,10 @@ def _migrate_columns(conn: sqlite3.Connection) -> None:
             ("nom_actif", "TEXT"),
             ("explication", "TEXT"),
             ("risque", "TEXT"),
+            ("etat", "TEXT"),
+            ("etat_utc", "TEXT"),
+            ("etat_vu_utc", "TEXT"),
+            ("suivi_utc", "TEXT"),
         ],
     }
     for table, cols in migrations.items():

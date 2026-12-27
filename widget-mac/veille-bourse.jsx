@@ -64,19 +64,30 @@ function remaining(ms) {
   return d ? `${d} j ${pad(h)} h ${pad(m)}` : `${pad(h)}:${pad(m)}:${pad(s % 60)}`;
 }
 
+// Même règle sur le site (docs/site.js).
+function status(r, now) {
+  const end = new Date(r.date_utc).getTime() + Number(r.horizon_jours || 0) * 86400000;
+  if (r.etat === "annulé") {
+    const left = end - new Date(r.etat_utc).getTime();
+    return { cls: "inactif", text: "Annulé : stop touché", timer: left > 0 ? `arrêté à ${remaining(left)}` : "arrêté" };
+  }
+  if (r.statut === "trop tard") return { cls: "tard", text: "trop tard", timer: "" };
+  if (now >= end) return { cls: "inactif", text: "inactif", timer: "terminé" };
+  if (r.etat === "trop tard") return { cls: "tard", text: "trop tard", timer: remaining(end - now) };
+  return { cls: "actif", text: "actif", timer: remaining(end - now) };
+}
+
 function Signal({ r, now }) {
-  const left = new Date(r.date_utc).getTime() + Number(r.horizon_jours || 0) * 86400000 - now;
-  const late = r.statut === "trop tard";
-  const active = !late && left > 0;
+  const s = status(r, now);
   return (
     <div className="signal">
       <div className="ligne">
         <strong>{NAMES[r.actif] || r.nom || r.actif} {r.direction === "hausse" ? "↑" : "↓"} {r.direction}</strong>
-        <span className={active ? "actif" : "inactif"}>{active ? "actif" : "inactif"}</span>
+        <span className={s.cls}>{s.text}</span>
       </div>
       <div className="ligne doux">
         <span>Volatilité {r.volatilite || "?"}/10{r.vote ? ` · ${r.vote} IA` : ""}</span>
-        <span className="chiffres">{late ? "trop tard" : active ? remaining(left) : "terminé"}</span>
+        <span className="chiffres">{s.timer}</span>
       </div>
       {r.explication && <div className="texte">{r.explication}</div>}
       {r.risque && <div className="texte"><b>Risque :</b> {r.risque}</div>}
@@ -120,5 +131,6 @@ export const className = `
   .chiffres { font-variant-numeric: tabular-nums; }
   .actif { color: #4fd896; font-weight: 600; }
   .inactif { color: #ff8478; font-weight: 600; }
+  .tard { color: #e8b95a; font-weight: 600; }
   .attente { color: #e8b95a; font-size: 12px; }
 `;
