@@ -34,9 +34,9 @@ def evaluate(row, bars: list[Bar]) -> tuple[str, datetime] | None:
     return (LATE if up * (last[0] - row["entry_limit"]) > 0 else ""), last[1]
 
 
-def fetch_bars(symbol: str) -> list[Bar]:
-    for interval, minutes in (("1m", 1), ("5m", 5)):
-        df = yf.Ticker(symbol).history(period="5d", interval=interval, auto_adjust=False)
+def fetch_bars(symbol: str, period: str = "5d", intervals: tuple[tuple[str, int], ...] = (("1m", 1), ("5m", 5))) -> list[Bar]:
+    for interval, minutes in intervals:
+        df = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=False)
         if df is None or df.empty:
             continue
         df = df.dropna(subset=["Low", "High", "Close"])

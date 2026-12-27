@@ -124,9 +124,9 @@ def remaining(source: str) -> int:
 
 
 def remaining_analyses() -> int:
-    """One Gemini sorting call, then at least two of the three AIs for each analysis."""
+    """At least two of the three AIs are needed for each analysis."""
     second = max(remaining("groq"), remaining("gptoss"))
-    return max(0, min(second, remaining("gemini") - 1))
+    return max(0, min(second, remaining("gemini")))
 
 
 def why_blocked(source: str) -> str | None:

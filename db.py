@@ -104,20 +104,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             error_message TEXT
         );
 
-        CREATE TABLE IF NOT EXISTS triage_runs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at_utc TEXT NOT NULL,
-            created_at_paris TEXT NOT NULL,
-            run_date_paris TEXT NOT NULL,
-            is_test INTEGER NOT NULL DEFAULT 0,
-            prompt_version TEXT NOT NULL,
-            model_name TEXT NOT NULL,
-            candidates_count INTEGER NOT NULL,
-            selected_event_ids_json TEXT NOT NULL,
-            rationale_json TEXT NOT NULL,
-            error_message TEXT
-        );
-
         CREATE TABLE IF NOT EXISTS signals (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             created_at_utc TEXT NOT NULL,
@@ -228,6 +214,37 @@ def init_db(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (event_uid, source)
         );
 
+        -- Real delay of each source (NULL: already there at the first reading, or after an interruption).
+        CREATE TABLE IF NOT EXISTS source_delays (
+            source TEXT NOT NULL,
+            item_uid TEXT NOT NULL,
+            published_at_utc TEXT NOT NULL,
+            first_seen_utc TEXT NOT NULL,
+            delay_minutes REAL,
+            PRIMARY KEY (source, item_uid)
+        );
+
+        CREATE TABLE IF NOT EXISTS source_reads (
+            source TEXT PRIMARY KEY,
+            last_read_utc TEXT NOT NULL
+        );
+
+        -- Was the direction right after one hour, one day and three days?
+        CREATE TABLE IF NOT EXISTS verifications (
+            signal_id INTEGER NOT NULL,
+            qui TEXT NOT NULL,
+            echeance TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            depart_utc TEXT NOT NULL,
+            prevu_utc TEXT NOT NULL,
+            essai_utc TEXT,
+            cours_depart REAL,
+            cours_fin REAL,
+            resultat TEXT,
+            PRIMARY KEY (signal_id, qui, echeance)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_signals_date_test
             ON signals(run_date_paris, is_test);
         """
@@ -257,9 +274,6 @@ def _migrate_columns(conn: sqlite3.Connection) -> None:
             ("actual_source", "TEXT"),
             ("actual_first_seen_utc", "TEXT"),
             ("actual_delay_minutes", "REAL"),
-        ],
-        "triage_runs": [
-            ("unselected_uids_json", "TEXT"),
         ],
         "signals": [
             ("source_kind", "TEXT NOT NULL DEFAULT 'calendar'"),
@@ -292,6 +306,10 @@ def _migrate_columns(conn: sqlite3.Connection) -> None:
             ("etat_utc", "TEXT"),
             ("etat_vu_utc", "TEXT"),
             ("suivi_utc", "TEXT"),
+            ("mode", "TEXT"),
+        ],
+        "news_items": [
+            ("origin", "TEXT"),
         ],
     }
     for table, cols in migrations.items():
@@ -453,23 +471,6 @@ def get_analyzed_event_uids(conn: sqlite3.Connection, is_test: bool = False) -> 
     return {str(r[0]) for r in rows}
 
 
-def get_recent_analyzed_names(conn: sqlite3.Connection, now_utc_iso: str) -> list[str]:
-    rows = conn.execute(
-        "SELECT DISTINCT event_name FROM signals WHERE is_test = 0 AND created_at_utc >= datetime(?, '-1 day') "
-        "ORDER BY id DESC LIMIT 40", (now_utc_iso,),
-    ).fetchall()
-    return [str(r[0]) for r in rows]
-
-
-def get_unselected_event_uids(conn: sqlite3.Connection) -> set[str]:
-    """Announcements Gemini already set aside: never submit them again two minutes later."""
-    rows = conn.execute(
-        "SELECT unselected_uids_json FROM triage_runs WHERE is_test = 0 AND unselected_uids_json IS NOT NULL "
-        "ORDER BY id DESC LIMIT 100"
-    ).fetchall()
-    return {uid for r in rows for uid in json.loads(r[0])}
-
-
 def get_signal_stats_by_forecast_status(
     conn: sqlite3.Connection, is_test: bool = False, campagne: str = "standard"
 ) -> list[dict[str, Any]]:
@@ -483,7 +484,7 @@ def get_signal_stats_by_forecast_status(
             SUM(CASE WHEN status = 'aucun signal' THEN 1 ELSE 0 END) AS no_signals,
             SUM(CASE WHEN status = 'signal' AND outcome_status = 'pending' THEN 1 ELSE 0 END) AS pending_outcomes
         FROM signals
-        WHERE is_test = ? AND campagne = ?
+        WHERE is_test = ? AND campagne = ? AND COALESCE(mode, '') = ''
         GROUP BY COALESCE(forecast_status, 'inconnu')
         ORDER BY forecast_status ASC
         """,
@@ -510,33 +511,6 @@ def get_too_late_stats(
         (1 if is_test else 0, campagne),
     ).fetchall()
     return [dict(r) for r in rows]
-
-
-def insert_triage_run(conn: sqlite3.Connection, row: dict[str, Any]) -> int:
-    cursor = conn.execute(
-        """
-        INSERT INTO triage_runs (
-            created_at_utc, created_at_paris, run_date_paris, is_test,
-            prompt_version, model_name, candidates_count,
-            selected_event_ids_json, rationale_json, error_message, unselected_uids_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            row["created_at_utc"],
-            row["created_at_paris"],
-            row["run_date_paris"],
-            1 if row.get("is_test") else 0,
-            row["prompt_version"],
-            row["model_name"],
-            row["candidates_count"],
-            row["selected_event_ids_json"],
-            row["rationale_json"],
-            row.get("error_message"),
-            row.get("unselected_uids_json"),
-        ),
-    )
-    conn.commit()
-    return int(cursor.lastrowid)
 
 
 def insert_signal(conn: sqlite3.Connection, row: dict[str, Any]) -> int:

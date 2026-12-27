@@ -56,11 +56,10 @@ def run(which: str, notify: bool) -> bool:
              patch.object(analyze, "fetch_market_snapshot", snapshot):
             analyze.run_analysis(is_test=True)
         row = conn.execute("SELECT * FROM signals ORDER BY id DESC LIMIT 1").fetchone()
-        error = conn.execute("SELECT error_message FROM triage_runs ORDER BY id DESC LIMIT 1").fetchone()
         conn.close()
     print(f"\n[TEST] fausse annonce : {title}")
     if row is None:
-        print("aucune analyse", "(tri en erreur)" if error and error[0] else "(annonce non retenue par le tri)")
+        print("aucune analyse (IA indisponibles ou quota atteint)")
         return False
     print(f"statut : {row['status']} | {row['status_reason']}")
     if row["status"] != "signal":

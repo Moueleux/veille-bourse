@@ -18,6 +18,7 @@ import actions
 import actualites
 import analyze
 import analyzer
+import collect
 import collectors
 import forecast_verify
 import etat
@@ -25,8 +26,10 @@ import lanceur
 import limites
 import notifications
 import passage_github
+import retards
 import suivi
 import systeme
+import verification
 from analyzer import SignalVerdict, count_votes, prefilter_announcements, public_text
 from db import get_connection, init_db, upsert_calendar_events
 from forecast_verify import scale_smt_to_biquote
@@ -64,6 +67,10 @@ class Rules(unittest.TestCase):
         spacing = patch.dict(limites.MIN_SPACING_SECONDS, {"gemini": 0, "groq": 0, "gptoss": 0})
         spacing.start()
         self.addCleanup(spacing.stop)
+        # Most tests are about what follows: here every source has already proved its speed.
+        self.fast = patch.object(retards, "state", return_value={"mesures": 10, "mediane": 5.0, "etat": retards.ALLOWED})
+        self.fast.start()
+        self.addCleanup(patch.stopall)
         self.conn = get_connection(self.path)
         self.addCleanup(self.conn.close)
         init_db(self.conn)
@@ -91,7 +98,6 @@ class Rules(unittest.TestCase):
         out = io.StringIO()
         with patch.object(analyze, "DEFAULT_DB_PATH", self.path), \
              patch.object(analyze, "console", Console(file=out, width=400)), \
-             patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c[:max_select], {}, None)), \
              patch.object(analyze, "call_gemini_signal", return_value=(v, "{}", None)), \
              patch.object(analyze, "call_groq_signal", return_value=(v, "{}", None)), \
              patch.object(analyze, "call_third_signal", return_value=third), \
@@ -252,15 +258,6 @@ class Rules(unittest.TestCase):
             self.assertEqual(forecast_verify.fetch_showmytrades_events(), ([{"id": "x"}], None))
         self.assertEqual(get.call_args.kwargs["headers"]["If-None-Match"], "abc")
 
-    def test_unselected_announcement_is_not_submitted_again(self):
-        self.collect([smt("Chicago PMI", "56.6", "57", "60")])
-        with patch.object(analyze, "DEFAULT_DB_PATH", self.path), \
-             patch.object(analyze, "console", Console(file=io.StringIO())), \
-             patch.object(analyze, "triage_with_gemini", return_value=([], {}, None)) as triage:
-            analyze.run_analysis()
-            analyze.run_analysis()
-        self.assertEqual(triage.call_count, 1)
-
     def test_launcher_window_and_rhythm(self):
         self.poll([smt("Chicago PMI", "56.6", "57", mins=0), smt("Consumer Confidence", mins=0)], at=NOW - timedelta(hours=1))
         m = lambda x: NOW + timedelta(minutes=x)
@@ -306,7 +303,7 @@ class Rules(unittest.TestCase):
         actualites.store_news(self.conn, [again], NOW)
         self.assertEqual(len(self.candidates()[0]), 1)
         actualites.store_news(self.conn, [old, self.news("Missiles hit Kyiv overnight", 16)], NOW)
-        self.assertEqual(self.candidates()[0], {})
+        self.assertEqual({c["mode"] for c in self.candidates()[0].values()}, {"étude"})  # studied apart, no signal
 
     def test_news_signal_and_too_late_are_marked(self):
         for price, status in ((100.0, "signal"), (103.0, "trop tard")):
@@ -552,6 +549,150 @@ class Rules(unittest.TestCase):
             self.assertEqual((m["annonces"], m["analyses"], m["signaux"], m["annules"]), (6, 1, 1, 1))
         self.assertNotRegex(json.dumps(report), r"97|103|gsk_|AIza|github_pat")
 
+    def test_source_needs_ten_fast_measures(self):
+        self.fast.stop()
+        at = lambda m: NOW + timedelta(minutes=m)
+        def read(source, start, delay, count=10):
+            for n in range(count):
+                retards.record(self.conn, source, [(f"{source}{start + n}", at(start + n - delay))], at(start + n))
+        retards.record(self.conn, "SEC", [("vieux", at(-900))], at(0))  # first reading: not measured
+        self.assertEqual(retards.state(self.conn, "SEC"), {"mesures": 0, "mediane": None, "etat": "essai"})
+        read("SEC", 1, 3, 9)
+        self.assertEqual(retards.state(self.conn, "SEC")["etat"], "essai")
+        read("SEC", 10, 3, 1)
+        self.assertEqual(retards.state(self.conn, "SEC"), {"mesures": 10, "mediane": 3.0, "etat": "autorisée"})
+        retards.record(self.conn, "SEC", [("après une coupure", at(20))], at(200))
+        self.assertEqual(retards.state(self.conn, "SEC")["mesures"], 10)
+        read("SEC", 201, 40, 25)  # it became slow: the right is lost
+        self.assertEqual(retards.state(self.conn, "SEC")["etat"], "lente")
+        retards.record(self.conn, "Kremlin", [], at(0))  # unchanged feed, then all its old items at once
+        retards.record(self.conn, "Kremlin", [("k1", at(-900)), ("k2", at(-800))], at(5))
+        self.assertEqual(retards.state(self.conn, "Kremlin")["mesures"], 0)
+        retards.record(self.conn, "Kremlin", [("k3", at(6))], at(10))
+        self.assertEqual(retards.state(self.conn, "Kremlin"), {"mesures": 1, "mediane": 4.0, "etat": "essai"})
+        retards.record(self.conn, "gdelt", [], at(0))
+        read("gdelt", 1, 1, 12)  # removed from signals, even if it were fast
+        self.assertEqual(retards.state(self.conn, "gdelt")["etat"], "retirée")
+
+    def test_bank_feeds_are_measured_without_the_technical_one(self):
+        self.fast.stop()
+        row = lambda uid, feed, t: dict(item_uid=uid, feed_name=feed, published_at_utc=t.isoformat())
+        ecb = "ECB Press Releases & Speeches"
+        collect.measure_banks(self.conn, [row("a", ecb, NOW - timedelta(days=1))], [], NOW)
+        later = NOW + timedelta(minutes=5)
+        rows = [row("b", ecb, NOW), row("c", "ECB Market Information Dissemination (MID)", NOW)]
+        collect.measure_banks(self.conn, rows, ["FRB Monetary Policy: Timeout: x"], later)
+        self.assertEqual(retards.state(self.conn, "BCE"), {"mesures": 1, "mediane": 5.0, "etat": "essai"})
+        reads = {r["source"]: r["last_read_utc"] for r in self.conn.execute("SELECT * FROM source_reads")}
+        self.assertEqual(reads, {"FED": NOW.isoformat(), "BCE": later.isoformat()})  # a failed reading is not a reading
+
+    def test_trial_and_late_news_never_give_a_signal(self):
+        self.fast.stop()
+        title = "EU adopts new sanctions against oil firms"
+        for mins, mode in ((5, "essai"), (40, "étude")):
+            for table in ("signals", "news_items"):
+                self.conn.execute(f"DELETE FROM {table}")
+            self.conn.commit()
+            actualites.store_news(self.conn, [self.news(title, mins, official=True)], NOW)
+            sig = self.run_with()[1][0]
+            self.assertEqual((sig["status"], sig["mode"], sig["symbol"], sig["vote"]), ("aucun signal", mode, "BTC-USD", "2/3"))
+            self.assertIsNone(sig["entry_limit"])
+        self.assertEqual(passage_github.export_history(Path(self.tmp.name) / "m.csv"), 1)
+        self.assertIn(",étude", (Path(self.tmp.name) / "m.csv").read_text())
+        self.conn.execute("DELETE FROM news_items")
+        self.conn.commit()
+        actualites.store_news(self.conn, [self.news(title, 130)], NOW)
+        self.assertEqual(self.candidates()[0], {})
+
+    def test_fast_source_wins_over_gdelt_for_the_same_story(self):
+        states = lambda conn, s: {"etat": retards.REMOVED if s == "gdelt" else retards.ALLOWED}
+        slow = {**self.news("Trump announces 25% tariffs on European cars", 9), "origin": "gdelt"}
+        with patch.object(retards, "state", side_effect=states):
+            actualites.store_news(self.conn, [slow], NOW)
+            self.assertEqual([c["mode"] for c in self.candidates()[0].values()], ["étude"])
+            actualites.store_news(self.conn, [{**self.news("Trump announces 25% tariffs on cars from Europe", 6, "b.com"), "origin": "Alpaca"}], NOW)
+            self.assertEqual([(c["mode"], c["origin"]) for c in self.candidates()[0].values()], [("", "Alpaca")])
+
+    def test_quota_is_spread_over_the_day(self):
+        item = lambda i, mode, theme="sanctions": dict(event_uid=str(i), source_kind="imprevue", mode=mode, event_type=theme)
+        many = lambda mode, **k: [item(i, mode, **k) for i in range(20)]
+        pick = lambda c: len(analyze.choose(self.conn, c, 20, NOW))
+        with patch.object(analyze, "is_market_open", return_value=(False, "")):
+            self.assertEqual((pick(many("")), pick(many("essai")), pick(many("étude"))), (12, 4, 3))
+            self.assertEqual(pick(many("", theme="société américaine")), 4)
+        limites.set_cap("groq", 30)
+        limites.set_cap("gptoss", 30)
+        self.assertEqual((pick(many("")), pick(many("essai"))), (12, 0))
+
+    def test_sec_reports(self):
+        entry = lambda form, name, cik, item: (
+            f"<entry><title>{form} - {name} ({cik}) (Filer)</title><link rel='alternate' href='https://www.sec.gov/Archives/{cik}-index.htm'/>"
+            f"<summary type='html'>&lt;b&gt;Filed:&lt;/b&gt; 2026-12-23 &lt;br&gt;Item {item}\n&lt;br&gt;Item 9.01: Financial Statements and Exhibits</summary>"
+            "<updated>2026-12-23T17:27:01-05:00</updated></entry>")
+        raw = ("<feed xmlns='http://www.w3.org/2005/Atom'>" + entry("8-K", "IONIS INC", "0000874015", "1.01: Entry into a Material Definitive Agreement")
+               + entry("8-K", "TINY CORP", "0000000009", "1.01: Entry into a Material Definitive Agreement")
+               + entry("8-K", "IONIS INC", "0000874015", "5.07: Submission of Matters to a Vote") + entry("424B2", "BANK", "0000000001", "x") + "</feed>").encode()
+        got = actualites.parse_sec(raw, {"874015": "IONS"})
+        self.assertEqual([(i["title"], i["theme"]) for i in got][:2],
+                         [("IONIS INC (IONS) : Entry into a Material Definitive Agreement", "société américaine"),
+                          ("TINY CORP : Entry into a Material Definitive Agreement", None)])
+        self.assertEqual((len(got), got[2]["theme"], got[0]["published"].isoformat()), (3, None, "2026-12-23T22:27:01+00:00"))
+        page = """<table><tr><td>8-K</td><td><a href="/ix?doc=/Archives/a/r.htm">r</a></td></tr>
+                  <tr><td>PRESS</td><td><a href="/Archives/a/p.htm">p</a></td><td>EX-99.1</td></tr></table>"""
+        body = "<html><head><title>t</title></head><body><p>Ionis signs a deal.</p></body></html>"
+        with patch.object(actualites, "_sec_get", side_effect=[SimpleNamespace(text=page), SimpleNamespace(text=body)]) as get:
+            self.assertEqual(actualites.sec_text("https://www.sec.gov/x"), "Ionis signs a deal.")
+        self.assertEqual(get.call_args[0][0], "https://www.sec.gov/Archives/a/p.htm")
+
+    def test_alpaca_news(self):
+        row = lambda title, *symbols: dict(headline=title, url=f"https://www.benzinga.com/{len(title)}", created_at="2026-12-28T14:00:00Z", symbols=symbols, summary="")
+        got = actualites.parse_alpaca([row("Ionis signs a licensing agreement", "IONS"), row("Tiny Corp signs an agreement", "TINY"),
+                                       row("Morgan Stanley Maintains Buy on Ionis", "IONS"), row("Trump announces 25% tariffs on cars"),
+                                       {"headline": "sans date"}], {"IONS"})
+        self.assertEqual([i["theme"] for i in got], ["actualité boursière", None, None, "droits de douane"])
+        self.assertIn("IONS", got[0]["summary"])
+
+    def test_sources_stay_off_without_their_setting(self):
+        with patch.dict(actualites.os.environ, {"SEC_CONTACT": "", "ALPACA_KEY": "x", "ALPACA_SECRET": ""}):
+            self.assertEqual(actualites.active_sources(), {"SEC": False, "Alpaca": False})
+            self.assertEqual([s["nom"] for s in systeme.sources() if s.get("inactive")], ["SEC", "Alpaca"])
+
+    def test_direction_is_checked_three_times(self):
+        t0 = NOW - timedelta(days=4)
+        bar = lambda after, close: (t0 + after, timedelta(minutes=5), close, close, close)
+        h, d = timedelta(hours=1), timedelta(days=1)
+        bars = [bar(-timedelta(minutes=5), 100), bar(timedelta(0), 500), bar(h - timedelta(minutes=5), 101), bar(d, 99), bar(3 * d + 5 * h, 100)]
+        for direction, want in (("hausse", {"1h": "bon", "1j": "mauvais", "3j": "mauvais"}), ("baisse", {"1h": "mauvais", "1j": "bon", "3j": "mauvais"})):
+            self.conn.execute("DELETE FROM verifications")
+            self.follow_case(direction, [])
+            self.conn.execute("UPDATE signals SET created_at_utc = ?, vote = '2/3', gemini_actif = 'BTC-USD', gemini_direction = 'hausse', groq_actif = 'AUCUN', "
+                              "groq_direction = 'rien'", (t0.isoformat(),))
+            self.conn.commit()
+            with patch.object(suivi, "fetch_bars", return_value=bars):
+                self.assertEqual(verification.check(t0 + timedelta(minutes=70)), (0, 0))  # free quotes are late: not final yet
+                verification.check(t0 + 2 * h)
+                self.assertEqual(verification.rates()["accord"][0]["1h"], [int(direction == "hausse"), 1])
+                self.assertEqual(verification.check(NOW), (4, 0))  # two steps, common opinion and Gemini
+            got = {r["echeance"]: r["resultat"] for r in self.conn.execute("SELECT * FROM verifications WHERE qui = 'accord'")}
+            self.assertEqual(got, want)
+            rates = verification.rates()
+            self.assertEqual([i["nom"] for i in rates["ia"] if i["1h"][1]], ["Gemini"])
+        path = Path(self.tmp.name) / "h" / "reussite.json"
+        verification.export(path)
+        self.assertNotRegex(path.read_text(), r"\b(?:99|100|101|500)\b")
+
+    def test_check_waits_for_the_market_then_gives_up(self):
+        t0 = NOW - timedelta(days=2)
+        self.follow_case("hausse", [])
+        self.conn.execute("UPDATE signals SET created_at_utc = ?, vote = '2/3'", (t0.isoformat(),))
+        self.conn.commit()
+        with patch.object(suivi, "fetch_bars", return_value=[(t0 - timedelta(days=1), timedelta(minutes=5), 1, 1, 1)]) as fetch:
+            self.assertEqual(verification.check(NOW), (0, 0))
+            verification.check(NOW + timedelta(minutes=5))
+            self.assertEqual(fetch.call_count, 1)  # at most once an hour
+            verification.check(NOW + timedelta(days=12))
+        self.assertEqual({r[0] for r in self.conn.execute("SELECT resultat FROM verifications")}, {"impossible"})
+
     def test_stock_symbol_company_size_and_liquidity(self):
         good = dict(quoteType="EQUITY", exchange="NYQ", country="United States", longName="Lockheed Martin Corporation", marketCap=1e11, traded=5e8)
         paris = dict(good, exchange="PAR", country="Netherlands", longName="Airbus SE")
@@ -588,7 +729,6 @@ class Rules(unittest.TestCase):
     def test_announcement_is_kept_when_ais_do_not_answer(self):
         actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
         with patch.object(analyze, "DEFAULT_DB_PATH", self.path), patch.object(analyze, "console", Console(file=io.StringIO())), \
-             patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c, {}, None)), \
              patch.object(analyze.sys, "stderr", io.StringIO()), \
              patch.multiple(analyze, **{f"call_{n}_signal": MagicMock(return_value=(None, "", "503")) for n in ("gemini", "groq", "third")}):
             self.assertEqual(analyze.run_analysis(), 1)

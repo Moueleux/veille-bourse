@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from rich.console import Console
 from rich.markup import escape
@@ -14,7 +14,6 @@ from analyzer import (
     GEMINI_MODEL,
     GROQ_MODEL,
     THIRD_MODEL,
-    CALENDAR_RESERVE,
     MAX_ANALYSES_PER_RUN,
     MAX_PUBLICATION_AGE_MINUTES,
     PROMPT_VERSION,
@@ -26,21 +25,18 @@ from analyzer import (
     get_recent_central_bank_headlines,
     prefilter_announcements,
     public_text,
-    triage_with_gemini,
 )
 from db import (
     DEFAULT_DB_PATH,
     get_analyzed_event_uids,
     get_connection,
-    get_recent_analyzed_names,
     get_signal_stats_by_forecast_status,
     get_too_late_stats,
-    get_unselected_event_uids,
     init_db,
     insert_signal,
-    insert_triage_run,
 )
 import actions
+import actualites
 from limites import remaining_analyses, take_lock, why_blocked
 from market_math import (
     PARIS_TZ,
@@ -48,12 +44,17 @@ from market_math import (
     entry_overshoot_atr,
     fetch_market_snapshot,
     get_max_quote_age_minutes,
+    is_market_open,
 )
 
 UTC_TZ = timezone.utc
 console = Console()
 # Every analysis made at full free quota carries this mark; statistics are never mixed with others.
 CAMPAGNE = "test quota max"
+CALENDAR_RESERVE = 10  # kept for scheduled releases when the daily quota runs low
+TRIAL_RESERVE = 30  # trials and studies stop earlier, to leave room for possible signals
+NEWS_PER_HOUR, TRIALS_PER_HOUR, STUDIES_PER_HOUR = 12, 4, 3  # spread the free quota over the day
+COMPANY_THEMES = {"société américaine", "actualité boursière", "grande entreprise"}
 LABELS_IMPREVUES = ("imprévue officielle", "imprévue recoupée", "imprévue source unique")
 
 
@@ -152,6 +153,32 @@ def _print_separate_stats(conn, is_test: bool) -> None:
     console.print(late_tbl)
 
 
+def choose(conn, candidates: list[dict], quota: int, now: datetime) -> list[dict]:
+    """No sorting by importance: everything is analysed, in order, as far as the free quotas allow."""
+    left = remaining_analyses()
+    news, studies = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(mode = 'étude'), 0) FROM signals WHERE is_test = 0 AND source_kind = 'imprevue' AND created_at_utc >= ?",
+        ((now - timedelta(hours=1)).isoformat(),)).fetchone()
+    us_open = is_market_open("AAPL", now)[0]
+    chosen = []
+    for c in candidates:
+        if len(chosen) >= quota:
+            break
+        if c["source_kind"] == "imprevue":
+            # Company news cannot give a signal while the exchange is closed: same pace as a trial.
+            apart = c["mode"] or (c["event_type"] in COMPANY_THEMES and not us_open)
+            if left <= (TRIAL_RESERVE if apart else CALENDAR_RESERVE) or news >= (TRIALS_PER_HOUR if apart else NEWS_PER_HOUR):
+                continue
+            if c["mode"] == "étude":
+                if studies >= STUDIES_PER_HOUR:
+                    continue
+                studies += 1
+            news += 1
+        chosen.append(c)
+        left -= 1
+    return chosen
+
+
 def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) -> int:
     max_events = max(1, min(MAX_ANALYSES_PER_RUN, int(max_events)))
     conn = get_connection(DEFAULT_DB_PATH)
@@ -180,7 +207,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
 
     # 1. Pré-filtre sans IA : uniquement publiées (chiffre réel OU discours/communiqué),
     # prévisions vérifiées, et âge <= 15 minutes
-    excluded_uids = set() if is_test else get_analyzed_event_uids(conn, is_test=False) | get_unselected_event_uids(conn)
+    excluded_uids = set() if is_test else get_analyzed_event_uids(conn, is_test=False)
     candidates, stats = prefilter_announcements(
         conn,
         now_utc=now_utc,
@@ -198,13 +225,15 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
     stats_tbl.add_row("Bloquées — prévision non enregistrée avant publication", str(stats["blocked_forecast_not_recorded"]))
     stats_tbl.add_row(f"Bloquées — publiées depuis > {MAX_PUBLICATION_AGE_MINUTES} min (aucun signal)", str(stats["blocked_stale_pub"]))
     stats_tbl.add_row("Ignorées — déjà analysées en live", str(stats["ignored_already_analyzed"]))
-    stats_tbl.add_row("[bold]Éligibles à envoyer au tri Gemini[/bold]", f"[bold]{len(candidates)}[/bold]")
+    stats_tbl.add_row("[bold]Éligibles à l'analyse[/bold]", f"[bold]{len(candidates)}[/bold]")
     console.print(stats_tbl)
 
-    if remaining_analyses() <= CALENDAR_RESERVE:
-        candidates = [c for c in candidates if c["source_kind"] != "imprevue"]
+    if is_test:
+        selected = [{**c, "mode": ""} for c in candidates if c["publication_age_minutes"] <= MAX_PUBLICATION_AGE_MINUTES][:quota]
+    else:
+        selected = choose(conn, candidates, quota, now_utc)
 
-    if not candidates:
+    if not selected:
         console.print(
             "[yellow]Aucune annonce éligible actuellement (publiée ≤ 15 min, chiffre réel + prévision ShowMyTrades, "
             "communiqué ou nouvelle imprévue). Aucun signal créé.[/yellow]"
@@ -221,41 +250,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
         conn.close()
         return 1
 
-    # 2. Tri Gemini
-    selected, triage_rationale, triage_err = triage_with_gemini(
-        candidates, max_select=quota, already_analyzed=get_recent_analyzed_names(conn, now_utc_iso)
-    )
-    _, t_utc, t_paris, _ = _now_stamps()
-    insert_triage_run(
-        conn,
-        {
-            "created_at_utc": t_utc,
-            "created_at_paris": t_paris,
-            "run_date_paris": run_date_paris,
-            "is_test": is_test,
-            "prompt_version": PROMPT_VERSION,
-            "model_name": GEMINI_MODEL,
-            "candidates_count": len(candidates),
-            "selected_event_ids_json": json.dumps([c["candidate_id"] for c in selected]),
-            "rationale_json": json.dumps(triage_rationale, ensure_ascii=False),
-            "error_message": triage_err,
-            "unselected_uids_json": json.dumps(
-                [] if triage_err or len(selected) >= quota else [c["event_uid"] for c in candidates if c not in selected], ensure_ascii=False
-            ),
-        },
-    )
-
-    if triage_err:
-        console.print(f"[red]Erreur tri Gemini :[/red] {escape(triage_err)}")
-        conn.close()
-        return 1
-
-    if not selected:
-        console.print("[yellow]Gemini n'a sélectionné aucune annonce éligible.[/yellow]")
-        conn.close()
-        return 0
-
-    # 3. Analyse séparée des trois IA avec le MÊME prompt
+    # 2. Analyse séparée des trois IA avec le MÊME prompt
     headlines = get_recent_central_bank_headlines(conn, limit=8)
     results_table = Table(title=f"Résultats d'analyse ({'TEST' if is_test else 'LIVE'} — {PROMPT_VERSION})")
     results_table.add_column("ID")
@@ -270,6 +265,11 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
 
     unanswered = 0
     for ev in selected:
+        if ev["origin"] == "SEC":
+            try:  # the feed only gives the headings of the report
+                ev["summary"] = actualites.sec_text(ev["url"]) or ev["summary"]
+            except Exception as exc:
+                print(f"texte SEC indisponible : {type(exc).__name__}", file=sys.stderr)
         prompt_text, prompt_sha = build_analysis_prompt(ev, headlines)
         gem_verdict, gem_raw, gem_err = call_gemini_signal(prompt_text)
         groq_verdict, groq_raw, groq_err = call_groq_signal(prompt_text)
@@ -337,6 +337,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             "ia3_raisons_json": json.dumps(third_verdict.raisons, ensure_ascii=False) if third_verdict else None,
             "vote": vote or None,
             "campagne": CAMPAGNE,
+            "mode": ev["mode"],
             "status": "aucun signal",
             "status_reason": consensus_reason,
         }
@@ -348,6 +349,21 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             record["status"] = "aucun signal"
             record["status_reason"] = f"sans prévision ShowMyTrades : {ev.get('forecast_note')}"
             detail = record["status_reason"]
+        elif ev["mode"]:
+            # Never a signal: the common opinion is only kept to check later whether it was right.
+            why = f"source à l'essai ({ev['origin']})" if ev["mode"] == "essai" else "étude hors délai"
+            detail = f"{label_tag} {why} : {consensus_reason}"
+            if agreeing:
+                try:
+                    name, refusal = actions.verify(agreeing[0].actif, [v.entreprise for v in agreeing])
+                except Exception as exc:
+                    name, refusal = None, f"vérification impossible ({type(exc).__name__})"
+                if refusal:
+                    detail += f" ; action refusée : {refusal}"
+                else:
+                    record.update(symbol=agreeing[0].actif, direction=agreeing[0].direction,
+                                  horizon_jours=int(agreeing[0].horizon_jours), nom_actif=name)
+            record["status_reason"] = detail
         elif ev["publication_age_minutes"] > MAX_PUBLICATION_AGE_MINUTES:
             record["status"] = "aucun signal"
             record["status_reason"] = (

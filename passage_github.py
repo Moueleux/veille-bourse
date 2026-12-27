@@ -15,13 +15,14 @@ import lanceur
 import notifications
 import suivi
 import systeme
+import verification
 from db import get_connection, init_db, insert_signal
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
 UPCOMING = HISTORY.with_name("prochaines.json")
 TEST_FILE = HISTORY.with_name("test.csv")  # kept apart: never read by the statistics
 COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite",
-           "nom", "vote", "explication", "risque", "etat", "etat_utc")
+           "nom", "vote", "explication", "risque", "etat", "etat_utc", "mode")
 MAX_WATCH = timedelta(minutes=50)
 
 
@@ -35,7 +36,7 @@ def public_row(r) -> tuple:
         link = r["url"] or (uid if uid.startswith("http") else f"https://{uid}")
     return (r["created_at_utc"], r["campagne"], r["forecast_status"], name, link, r["publication_age_minutes"],
             r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "",
-           *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque", "etat", "etat_utc")))
+           *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque", "etat", "etat_utc")), r["mode"] or "")
 
 
 def export_history(path: Path = HISTORY) -> int:
@@ -126,6 +127,12 @@ def one_pass(kind: str, state: str) -> str:
     followed, cancelled, unread = suivi.follow()
     if followed or unread:
         print(f"suivi : {followed} signal(aux), {cancelled} annulé(s), {unread} cours en échec", flush=True)
+    try:
+        checked, unread = verification.check()
+        if checked or unread:
+            print(f"vérification du sens : {checked} faite(s), {unread} cours en échec", flush=True)
+    except Exception as exc:  # retried at the next run; must never delay a notification
+        print(f"vérification du sens en échec : {type(exc).__name__}", flush=True)
     sent, failed = notifications.notify_new()
     if sent or failed:
         print(f"notifications : {sent} envoyée(s), {failed} en échec", flush=True)
@@ -138,6 +145,7 @@ def one_pass(kind: str, state: str) -> str:
     export_history()
     export_test()
     export_upcoming()
+    verification.export()
     publish_history()
     return state
 

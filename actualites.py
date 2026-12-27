@@ -1,7 +1,9 @@
 """Annonces imprévues : flux officiels libres d'usage + fichiers ouverts GDELT, filtre par thème, sans doublons.
 
 Presse mondiale : The GDELT Project (https://www.gdeltproject.org/), usage libre avec citation.
-Flux écartés : BBC (analyse automatique interdite), SEC (accès refusé sans adresse de contact).
+SEC (documents officiels des sociétés américaines) : lue seulement si SEC_CONTACT est fourni, car elle demande une adresse de contact.
+Alpaca (actualité boursière) : lue seulement avec ALPACA_KEY et ALPACA_SECRET.
+Flux écarté : BBC (analyse automatique interdite).
 """
 from __future__ import annotations
 
@@ -9,8 +11,10 @@ import calendar
 import html
 import io
 import json
+import os
 import re
 import sqlite3
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -19,7 +23,9 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
+from dotenv import load_dotenv
 
+import retards
 from limites import DATA_DIR, http_get
 
 UTC_TZ = timezone.utc
@@ -28,6 +34,20 @@ CACHE_PATH = DATA_DIR / "cache_flux.json"
 HEADERS = {"User-Agent": "veille-bourse-collector/1.0 (+personal-research)"}
 GDELT_INDEX = "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
 KEEP = timedelta(hours=48)
+load_dotenv(DATA_DIR.parent / ".env", override=False)
+
+SEC_FEED = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&count=100&output=atom"
+SEC_COMPANIES = "https://www.sec.gov/files/company_tickers.json"
+SEC_SIZES = DATA_DIR / "sec_tailles.json"
+BIG_COMPANIES = 2500  # this official list is sorted by size: beyond, a company is too small for the liquidity rule
+# Agreements, bankruptcy, acquisitions, results, restructuring, impairments, accounts not reliable, control, directors, other events.
+SEC_MAJOR = re.compile(r"Item (1\.0[1235]|2\.0[1256]|3\.01|4\.02|5\.0[12]|7\.01|8\.01)")
+ALPACA_NEWS = "https://data.alpaca.markets/v1beta1/news"
+# Lists, opinions of analysts and explanations: not an event.
+_NOT_EVENT = re.compile(
+    r"price target|\b(?:maintains|reiterates|initiates|upgrades?|downgrades?)\b.*\b(?:rating|buy|sell|hold|neutral|outperform|overweight|underweight|on)\b|"
+    r"\b(?:stocks? (?:moving|to watch)|movers|here's (?:why|how|what)|why .* (?:shares|stock)|options? (?:activity|traders?)|short interest|"
+    r"if you (?:had )?invested|what you need to know|preview|insights?|how to|analysts? (?:say|forecast|expect))\b", re.I)
 
 OFFICIAL_FEEDS = {
     "Maison-Blanche": "https://www.whitehouse.gov/news/feed/",
@@ -113,6 +133,11 @@ def _load_cache() -> dict[str, Any]:
         return {}
 
 
+def item_uid(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.netloc.lower().removeprefix('www.')}{parts.path.rstrip('/')}" + (f"?{parts.query}" if parts.query else "")
+
+
 def _clean(text: Any) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(text or "")))).strip()
 
@@ -134,8 +159,9 @@ def _fetch_feed(name: str, url: str, official: bool, seen: dict[str, str]) -> tu
             continue
         summary = _clean(e.get("summary"))[:500]
         # An official title is often vague ("Protecting American Workers"): its summary counts too.
-        theme = theme_of(f"{title} {summary}" if official else title)
-        if theme:
+        theme = theme_of(f"{title} {summary}" if official else title) or ("communiqué officiel" if official else None)
+        # Items without a theme are used to measure the delay of the source, then forgotten.
+        if link:
             items.append({"title": title, "url": link, "domain": name, "official": official, "theme": theme,
                           "summary": summary or None, "published": datetime.fromtimestamp(calendar.timegm(stamp), UTC_TZ)})
     return items, {"etag": resp.headers.get("ETag", ""), "modified": resp.headers.get("Last-Modified", "")}
@@ -190,25 +216,126 @@ def _fetch_gdelt(seen: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, 
     return parse_gdelt(archive.read(member).decode("utf-8", "replace")), {"file": url}
 
 
-def collect_news() -> tuple[list[dict[str, Any]], list[str]]:
+def _contact() -> str:
+    return (os.getenv("SEC_CONTACT") or "").strip()
+
+
+def _sec_get(url: str, timeout: int = 15) -> Any:
+    """The SEC asks robots to introduce themselves with an address, and allows 10 requests per second."""
+    resp = http_get("SEC", url, headers={"User-Agent": f"veille-bourse (projet personnel) {_contact()}"}, timeout=timeout)
+    resp.raise_for_status()
+    return resp
+
+
+def _sec_sizes() -> dict[str, Any]:
+    """Company numbers and symbols of the largest companies, read once a week."""
+    try:
+        known = json.loads(SEC_SIZES.read_text())
+    except (OSError, ValueError):
+        known = {}
+    if time.time() - known.get("at", 0) > 7 * 86400 and _contact():
+        try:
+            rows = list(_sec_get(SEC_COMPANIES, 30).json().values())[:BIG_COMPANIES]
+            known = {"at": time.time(), "cik": {str(r["cik_str"]): r["ticker"] for r in reversed(rows)}}
+            SEC_SIZES.write_text(json.dumps(known))
+        except Exception:  # the previous list, or none, is good enough
+            pass
+    return known
+
+
+def parse_sec(raw: bytes, sizes: dict[str, str]) -> list[dict[str, Any]]:
+    """8-K reports: the companies too small to be traded here keep no theme, so they only measure the delay."""
+    items = []
+    for e in feedparser.parse(raw).entries:
+        found = re.match(r"8-K(?:/A)? - (.+?) \((\d+)\)", _clean(e.get("title")))
+        stamp, link = e.get("updated_parsed"), e.get("link")
+        if not (found and stamp and link):
+            continue
+        name, cik = found[1], str(int(found[2]))
+        summary = _clean(e.get("summary"))
+        reasons = "; ".join(m.strip() for m in re.findall(r"Item [\d.]+: (.+?)(?= Item |$)", summary) if not m.startswith("Financial Statements"))
+        big = not sizes or cik in sizes
+        ticker = f" ({sizes[cik]})" if cik in sizes else ""
+        items.append({"title": f"{name}{ticker} : {reasons or 'rapport officiel'}", "url": link, "domain": "sec.gov", "official": True,
+                      "theme": "société américaine" if big and SEC_MAJOR.search(summary) else None, "summary": summary[:500],
+                      "origin": "SEC", "published": datetime.fromtimestamp(calendar.timegm(stamp), UTC_TZ)})
+    return items
+
+
+def _fetch_sec(seen: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    return parse_sec(_sec_get(SEC_FEED).content, _sec_sizes().get("cik", {})), seen
+
+
+def sec_text(url: str, size: int = 1500) -> str | None:
+    """First lines of the company's own press release (exhibit 99), otherwise of the report itself."""
+    page = _sec_get(url).text
+    rows = re.findall(r"<tr.*?</tr>", page, re.S)
+    docs = [(m[1], _clean(row)) for row in rows if (m := re.search(r'href="(?:/ix\?doc=)?(/Archives/[^"]+\.html?)"', row))]
+    chosen = next((path for path, text in docs if re.search(r"\bEX-99", text)), docs[0][0] if docs else None)
+    if not chosen:
+        return None
+    body = re.sub(r"<(head|script|style|ix:header).*?</\1>", " ", _sec_get(f"https://www.sec.gov{chosen}").text, flags=re.S | re.I)
+    return _clean(body)[:size] or None
+
+
+def parse_alpaca(rows: list[dict[str, Any]], big: set[str]) -> list[dict[str, Any]]:
+    items = []
+    for n in rows:
+        title, link, symbols = _clean(n.get("headline")), n.get("url"), [str(s) for s in n.get("symbols") or []]
+        if not (title and link and n.get("created_at")):
+            continue
+        theme = None if _NOT_EVENT.search(title) else theme_of(title)
+        if not theme and symbols and not _NOT_EVENT.search(title) and not _NOT_NEWS.search(title):
+            if not big or any(s in big or s.startswith(("BTC", "ETH")) for s in symbols):
+                theme = "actualité boursière"
+        about = f" [symboles cités : {', '.join(symbols[:5])}]" if symbols else ""
+        items.append({"title": title, "url": link, "domain": urlsplit(link).netloc.removeprefix("www."), "official": False, "theme": theme,
+                      "summary": (_clean(n.get("summary"))[:400] + about).strip() or None, "origin": "Alpaca",
+                      "published": datetime.fromisoformat(n["created_at"].replace("Z", "+00:00"))})
+    return items
+
+
+def _fetch_alpaca(seen: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    resp = http_get("Alpaca", ALPACA_NEWS, params={"limit": 50, "sort": "desc", "include_content": "false"}, timeout=15,
+                    headers={"APCA-API-KEY-ID": os.environ["ALPACA_KEY"].strip(), "APCA-API-SECRET-KEY": os.environ["ALPACA_SECRET"].strip()})
+    resp.raise_for_status()
+    return parse_alpaca(resp.json().get("news") or [], set(_sec_sizes().get("cik", {}).values())), seen
+
+
+def active_sources() -> dict[str, bool]:
+    """Sources that need a setting from the owner."""
+    return {"SEC": bool(_contact()), "Alpaca": all((os.getenv(k) or "").strip() for k in ("ALPACA_KEY", "ALPACA_SECRET"))}
+
+
+def collect_news() -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
+    """Return what each source gave (a source in error is absent) and the errors."""
     cache = _load_cache()
     jobs = {"gdelt": lambda: _fetch_gdelt(cache.get("gdelt", {}))}
     for feeds, official in ((OFFICIAL_FEEDS, True), (PRESS_FEEDS, False)):
         for name, url in feeds.items():
             jobs[name] = lambda n=name, u=url, o=official: _fetch_feed(n, u, o, cache.get(n, {}))
-    items: list[dict[str, Any]] = []
+    active = active_sources()
+    for name, fetch in (("SEC", _fetch_sec), ("Alpaca", _fetch_alpaca)):
+        if active[name]:
+            jobs[name] = lambda n=name, f=fetch: f(cache.get(n, {}))
+    given: dict[str, list[dict[str, Any]]] = {}
     errors: list[str] = []
     with ThreadPoolExecutor(6) as pool:
         futures = {name: pool.submit(job) for name, job in jobs.items()}
         for name, future in futures.items():
             try:
                 found, cache[name] = future.result()
-                items += found
+                given[name] = [{"origin": name, **i} for i in found]
             except Exception as exc:
                 errors.append(f"{name}: {type(exc).__name__}: {str(exc)[:160]}")
     CACHE_PATH.parent.mkdir(exist_ok=True)
     CACHE_PATH.write_text(json.dumps(cache))
-    return items, errors
+    return given, errors
+
+
+def measure(conn: sqlite3.Connection, given: dict[str, list[dict[str, Any]]], now: datetime) -> None:
+    for name, items in given.items():
+        retards.record(conn, name, [(item_uid(i["url"]), i["published"]) for i in items], now)
 
 
 def store_news(conn: sqlite3.Connection, items: list[dict[str, Any]], now: datetime) -> tuple[int, int]:
@@ -223,10 +350,10 @@ def store_news(conn: sqlite3.Connection, items: list[dict[str, Any]], now: datet
     stories = [dict(r) for r in conn.execute("SELECT * FROM news_items WHERE duplicate_of IS NULL")]
     new = duplicates = 0
     for it in sorted(items, key=lambda i: i["published"]):
-        if not now - KEEP <= it["published"] <= now:
+        if not it["theme"] or not now - KEEP <= it["published"] <= now:
             continue
-        parts = urlsplit(it["url"])
-        uid = f"{parts.netloc.lower().removeprefix('www.')}{parts.path.rstrip('/')}" + (f"?{parts.query}" if parts.query else "")
+        uid = item_uid(it["url"])
+        origin = it.get("origin") or it["domain"]
         if conn.execute("SELECT 1 FROM news_items WHERE item_uid = ?", (uid,)).fetchone():
             duplicates += 1
             continue
@@ -234,9 +361,9 @@ def store_news(conn: sqlite3.Connection, items: list[dict[str, Any]], now: datet
         head = next((s for s in stories if same_story(s["title"], it["title"])), None)
         cur = conn.execute(
             """INSERT INTO news_items (item_uid, title, url, domain, official, theme, summary, published_at_utc,
-                                       first_seen_utc, duplicate_of, n_sources) VALUES (?,?,?,?,?,?,?,?,?,?,1)""",
+                                       first_seen_utc, duplicate_of, origin, n_sources) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)""",
             (uid, it["title"], it["url"], it["domain"], int(it["official"]), it["theme"], it["summary"], published,
-             iso(now), head["id"] if head else None),
+             iso(now), head["id"] if head else None, origin),
         )
         if head is None:
             stories.append({"id": cur.lastrowid, "title": it["title"]})
@@ -245,9 +372,10 @@ def store_news(conn: sqlite3.Connection, items: list[dict[str, Any]], now: datet
         duplicates += 1
         conn.execute(
             """UPDATE news_items SET published_at_utc = MIN(published_at_utc, ?), official = MAX(official, ?),
-                 n_sources = (SELECT COUNT(DISTINCT domain) FROM news_items WHERE id = ? OR duplicate_of = ?)
+                 n_sources = (SELECT COUNT(DISTINCT domain) FROM news_items WHERE id = ? OR duplicate_of = ?),
+                 origin = CASE WHEN COALESCE(origin, 'gdelt') = 'gdelt' THEN ? ELSE origin END
                WHERE id = ?""",
-            (published, int(it["official"]), head["id"], head["id"], head["id"]),
+            (published, int(it["official"]), head["id"], head["id"], origin, head["id"]),
         )
     conn.commit()
     return new, duplicates

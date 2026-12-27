@@ -135,8 +135,6 @@ def report(since: str) -> None:
     """Copy errors, delays and results of this run into the log."""
     for r in query("SELECT collector, error_message FROM collection_runs WHERE started_at_utc >= ? AND error_message IS NOT NULL", since):
         log.error("source %s : %s", r["collector"], scrub(r["error_message"]))
-    for r in query("SELECT error_message FROM triage_runs WHERE created_at_utc >= ? AND error_message IS NOT NULL", since):
-        log.error("tri Gemini : %s", scrub(r["error_message"]))
     for r in query(
         """SELECT o.*, c.name FROM actual_observations o
            JOIN calendar_events c ON c.event_uid = o.event_uid AND c.source = 'showmytrades'

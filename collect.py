@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from rich.console import Console
 from rich.table import Table
 
-from actualites import collect_news, store_news
-from collectors import collect_calendar, collect_quotes, collect_rss, utc_now_iso
+import retards
+from actualites import collect_news, measure, store_news
+from collectors import OFFICIAL_RSS_FEEDS, collect_calendar, collect_quotes, collect_rss, utc_now_iso
 from db import (
     DEFAULT_DB_PATH,
     get_connection,
@@ -30,6 +31,15 @@ def _fmt_val(val: float | None, unit: str | None = None) -> str:
     if unit == "percent":
         return f"{val}%"
     return f"{val}"
+
+
+def measure_banks(conn, rows: list[dict], errors: list[str], now: datetime) -> None:
+    """The technical feed of the ECB (opening hours of its systems) is never analysed: it is not measured either."""
+    for code in ("FED", "BCE"):
+        feeds = [f["feed_name"] for f in OFFICIAL_RSS_FEEDS if f["institution"] == code and "(MID)" not in f["feed_name"]]
+        if not any(e.startswith(name) for e in errors for name in feeds):
+            retards.record(conn, code, [(r["item_uid"], datetime.fromisoformat(r["published_at_utc"])) for r in rows
+                                        if r["feed_name"] in feeds and r["published_at_utc"]], now)
 
 
 def run_collection(with_rss: bool = True, with_quotes: bool = True, with_news: bool = True) -> int:
@@ -63,6 +73,8 @@ def run_collection(with_rss: bool = True, with_quotes: bool = True, with_news: b
     t0 = utc_now_iso()
     rss_rows, rss_errors = collect_rss() if with_rss else ([], [])
     rss_ins, rss_skip = insert_rss_items(conn, rss_rows)
+    if with_rss:
+        measure_banks(conn, rss_rows, rss_errors, datetime.now(timezone.utc).replace(microsecond=0))
     t1 = utc_now_iso()
     rss_status = "ok" if not rss_errors else ("partial" if rss_rows else "error")
     if with_rss:
@@ -80,11 +92,14 @@ def run_collection(with_rss: bool = True, with_quotes: bool = True, with_news: b
     news_errors: list[str] = []
     if with_news:
         t0 = utc_now_iso()
-        news, news_errors = collect_news()
-        news_new, news_dup = store_news(conn, news, datetime.now(timezone.utc))
+        given, news_errors = collect_news()
+        news_now = datetime.now(timezone.utc).replace(microsecond=0)
+        measure(conn, given, news_now)
+        news = [i for items in given.values() for i in items if i["theme"]]
+        news_new, news_dup = store_news(conn, news, news_now)
         log_collection_run(
             conn, t0, utc_now_iso(), "annonces_imprevues",
-            "ok" if not news_errors else ("partial" if news else "error"),
+            "ok" if not news_errors else ("partial" if given else "error"),
             fetched_count=len(news), inserted_count=news_new, skipped_count=news_dup,
             error_message="; ".join(news_errors) if news_errors else None,
         )

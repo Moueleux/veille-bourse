@@ -101,12 +101,13 @@ function list(target, items, empty, cls = "liste") {
 }
 
 const label = (r) => `[${LABELS[r.etiquette] || r.etiquette}]`;
+const MODES = {"essai": "source à l'essai", "étude": "étude hors délai"};
 const campaign = (r) => (r.campagne !== "standard" ? ` (${r.campagne})` : "");
 
 function analysis(r) {
   return el("li", "",
     el("div", "haut", el("span", "titre", source(r)), el("span", "doux", when(r.date_utc))),
-    el("p", "doux", label(r) + campaign(r)));
+    el("p", "doux", `${MODES[r.mode] ? `${MODES[r.mode]} · ` : ""}${label(r)}${campaign(r)}`));
 }
 
 function card(r) {
@@ -129,8 +130,10 @@ function card(r) {
   return li;
 }
 
-function stats(rows) {
-  if (!rows.length) return $("stats").replaceChildren(el("div", "vide", "Les statistiques apparaîtront après la première analyse."));
+function stats(all) {
+  const rows = all.filter((r) => !r.mode), apart = all.length - rows.length;
+  const note = apart ? [el("p", "doux", `À part : ${apart} analyse${apart > 1 ? "s" : ""} à l'essai ou hors délai, sans signal possible.`)] : [];
+  if (!rows.length) return $("stats").replaceChildren(el("div", "vide", "Aucune analyse à temps pour l'instant."), ...note);
   const groups = new Map();
   for (const r of rows) {
     const key = LABELS[r.etiquette] || r.etiquette;
@@ -140,7 +143,18 @@ function stats(rows) {
   }
   const table = el("table", "", el("tr", "", ...["Étiquette", "Signaux", "Trop tard", "Sans signal"].map((t) => el("th", "", t))));
   for (const [key, g] of groups) table.append(el("tr", "", ...[key, g["signal"], g["trop tard"], g["aucun signal"]].map((t) => el("td", "", String(t)))));
-  $("stats").replaceChildren(el("div", "cadre", table), el("p", "doux", "Le résultat des signaux (gagnant ou perdant) n'est pas encore mesuré."));
+  $("stats").replaceChildren(el("div", "cadre", table), ...note);
+}
+
+// Good answers / checks. Below 10 checks a percentage would mean nothing: the count is shown alone.
+function success(d) {
+  const steps = [["1h", "1 h"], ["1j", "1 jour"], ["3j", "3 jours"]];
+  const cell = ([good, n]) => (!n ? "–" : n < 10 ? `${good} sur ${n}` : `${Math.round(100 * good / n)} % (${good}/${n})`);
+  const table = (title, rows) => el("div", "cadre", el("table", "",
+    el("tr", "", ...[title, ...steps.map((s) => s[1])].map((t) => el("th", "", t))),
+    ...rows.map((r) => el("tr", "", ...[r.nom, ...steps.map((s) => cell(r[s[0]]))].map((t) => el("td", "", t))))));
+  $("reussite").replaceChildren(table("Avis commun (2 IA ou plus)", d.accord), table("Chaque IA seule", d.ia),
+    el("p", "doux", `Nombre de fois où le cours est allé dans le sens annoncé. Un tirage au hasard donne environ 50 %. Pourcentage affiché à partir de 10 vérifications.${d.en_attente ? ` En attente : ${d.en_attente}.` : ""}`));
 }
 
 // ---- État du système ----
@@ -178,14 +192,22 @@ function light(color, name, text) {
 const clock = (d) => new Date(d).toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit"});
 const minutes = (from, to) => (new Date(to) - new Date(from)) / 60000;
 
+const span = (min) => (min < 60 ? `${Math.round(min)} min` : `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`);
+function right(d) {
+  if (!d) return "";
+  const delay = d.mediane === null ? "retard pas encore mesuré" : `retard médian ${span(d.mediane)} (${d.mesures} mesure${d.mesures > 1 ? "s" : ""})`;
+  return `. ${{autorisée: "Signaux autorisés", essai: "À l'essai, sans signal", lente: "Trop lente, sans signal", retirée: "Retirée des signaux"}[d.etat]}, ${delay}`;
+}
+
 function sourceLight(s, report, stale) {
+  if (s.inactive) return light("", s.nom, "pas encore branchée");
   if (!s.verif_utc) return light("jaune", s.nom, "pas encore vérifiée");
   if (!s.ok) {
     const recent = s.succes_utc && minutes(s.succes_utc, report) <= 60;
     return light(recent ? "jaune" : "rouge", s.nom, s.succes_utc ? `en échec, dernière réponse : ${when(s.succes_utc)}` : "en échec, aucune réponse");
   }
   const old = stale || minutes(s.verif_utc, report) > 65;
-  return light(old ? "jaune" : "vert", s.nom, old ? `à revérifier, vue le ${when(s.verif_utc)}` : `répond à ${clock(s.verif_utc)}`);
+  return light(old ? "jaune" : "vert", s.nom, (old ? `à revérifier, vue le ${when(s.verif_utc)}` : `répond à ${clock(s.verif_utc)}`) + right(s.retard));
 }
 
 function runLight(last) {
@@ -219,7 +241,7 @@ function system(s, last) {
     el("div", "", el("h3", "", `Bilan de ${month}`),
       el("div", "quatre", tile("Annonces lues", String(m.annonces)), tile("Analyses", String(m.analyses)),
         tile("Signaux", String(m.signaux)), tile("Signaux annulés", String(m.annules))),
-      el("p", "doux", `Hors tests${m.depuis_utc ? `, depuis le ${new Date(m.depuis_utc).toLocaleDateString("fr-FR", {day: "numeric", month: "long"})}` : ""}. Annonces : ${d.calendrier} du calendrier, ${d.banques} de la Fed et de la BCE, ${d.imprevues} imprévues retenues par le filtre.`))));
+      el("p", "doux", `Hors tests${m.depuis_utc ? `, depuis le ${new Date(m.depuis_utc).toLocaleDateString("fr-FR", {day: "numeric", month: "long"})}` : ""}. Annonces : ${d.calendrier} du calendrier, ${d.banques} de la Fed et de la BCE, ${d.imprevues} imprévues retenues par le filtre.${m.a_part ? ` Analyses à l'essai ou hors délai : ${m.a_part}.` : ""}`))));
 }
 
 async function get(url) {
@@ -237,6 +259,8 @@ async function refresh() {
       list("sans", rows.filter((r) => r.statut === "aucun signal").slice(0, 15).map(analysis), "Aucune analyse pour l'instant.");
       stats(rows);
     }).catch(() => { for (const id of ["signaux", "sans", "stats"]) if (!$(id).children.length) list(id, [], "Données indisponibles, nouvel essai dans 5 minutes."); }),
+    get(DATA + "reussite.json").then((r) => r.json()).then(success)
+      .catch(() => { if (!$("reussite").children.length) list("reussite", [], "Aucune vérification pour l'instant."); }),
     get(DATA + "test.csv").then((r) => r.text()).then((text) => {
       const rows = parseCsv(text).filter((r) => r.campagne === "TEST");
       list("test", rows.map(card), "", "cartes");
