@@ -1,1 +1,4 @@
-date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_jours,volatilite,nom,vote,explication,risque,etat,etat_utc
+date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_jours,volatilite,nom,vote,explication,risque,etat,etat_utc,mode
+2026-12-27T22:42:48+00:00,test quota max,imprévue recoupée,nouvelle imprévue : droits de douane,https://www.wsls.com/news/politics/2026/12/27/trump-says-he-wont-sign-chips-export-control-bill-but-it-can-become-law-without-him/,48.8,aucun signal,NVDA,baisse,3,,,,,,,,étude
+2026-12-27T22:43:00+00:00,test quota max,imprévue source unique,nouvelle imprévue : chef d'État,https://cedarnews.net/newstasks/1354750/trump-executive-order-says-coming-somalia-remittance/,36.0,aucun signal,,,,,,,,,,,étude
+2026-12-27T22:43:12+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.hindustantimes.com/world-news/us-news/trump-claims-cuba-has-missiles-and-drones-nationwide-says-us-has-chance-to-free-cuba-report-101798405134095.html,59.2,aucun signal,,,,,,,,,,,étude
