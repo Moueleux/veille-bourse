@@ -43,10 +43,15 @@ var bool  assezLoin = false
 var float avant     = na
 var float auSignal  = na
 var float atrSignal = na
+var int   barAnnonce = na
+var int   barFin     = na
 if barstate.isfirst
     assezLoin := time_close <= publication
 if time_close <= publication
     avant := close
+    barAnnonce := bar_index
+if time <= fin
+    barFin := bar_index
 if time_close <= heureSignal
     auSignal := close
     atrSignal := atrJour
@@ -56,11 +61,47 @@ float stop     = auSignal - sens * 0.75 * atrSignal
 float objectif = auSignal + sens * 1.50 * atrSignal
 bool  pret     = bonActif and bonneUnite and assezLoin and not na(limite) and not na(stop)
 bool  tropTard = pret and sens * (auSignal - limite) > 0
-bool  visible  = pret and time_close > heureSignal and time <= fin
+bool  termine  = timenow > fin
 
-plot(visible ? limite : na, "Limite d'entrée", color.orange, 2, plot.style_linebr)
-plot(visible ? stop : na, "Stop", color.red, 2, plot.style_linebr)
-plot(visible ? objectif : na, "Objectif", color.green, 2, plot.style_linebr)
+// Dessin seulement : les zones partent de l'annonce, ou de 30 bougies en arrière pour rester visibles marché fermé.
+float annule = stop - sens * 0.50 * atrSignal
+float haut   = math.max(limite, stop, objectif, annule) + 0.80 * atrSignal
+float bas    = math.min(limite, stop, objectif, annule) - 0.10 * atrSignal
+bool  dessin = pret and barstate.islast
+
+// Deux points invisibles : l'échelle des prix inclut toutes les zones et laisse la place du cadre.
+plot(dessin ? haut : na, "Cadrage haut", color.new(color.gray, 100), display = display.pane, editable = false)
+plot(dessin ? bas : na, "Cadrage bas", color.new(color.gray, 100), display = display.pane, editable = false)
+
+zone(int gauche, int droite, float y1, float y2, color couleur, string texte) =>
+    box.new(gauche, math.max(y1, y2), droite, math.min(y1, y2), border_color = color.new(couleur, 100), bgcolor = color.new(couleur, 80), extend = termine ? extend.none : extend.right)
+    label.new(droite, (y1 + y2) / 2, texte, style = label.style_label_right, color = color.new(couleur, 30), textcolor = color.white)
+
+niveau(int gauche, int droite, float y, color couleur, string texte) =>
+    line.new(gauche, y, droite, y, color = couleur, width = 2, extend = termine ? extend.none : extend.right)
+    label.new(droite, y, texte + " : " + str.tostring(y, format.mintick), style = label.style_label_right, color = couleur, textcolor = color.white)
+
+if barstate.islast
+    for b in box.all
+        box.delete(b)
+    for l in line.all
+        line.delete(l)
+    for e in label.all
+        label.delete(e)
+if dessin
+    int droite = termine ? barFin : bar_index
+    int gauche = math.max(0, math.min(barAnnonce, droite - 30))
+    // Si le cours a déjà trop bougé, le stop peut dépasser la limite : il n'y a alors plus de zone d'entrée.
+    bool entree = sens * (limite - stop) > 0
+    float debutTard = entree ? limite : stop
+    if entree
+        zone(gauche, droite, stop, limite, color.green, "Tu peux entrer")
+    if sens * (objectif - debutTard) > 0
+        zone(gauche, droite, debutTard, objectif, color.orange, "Trop tard")
+    zone(gauche, droite, stop, annule, color.red, "Signal annulé")
+    niveau(gauche, droite, limite, color.orange, "Limite")
+    niveau(gauche, droite, stop, color.red, "Stop")
+    niveau(gauche, droite, objectif, color.green, "Objectif")
 
 var table cadre = table.new(position.top_right, 1, 6, bgcolor = color.new(color.black, 10), border_width = 1)
 ligne(int n, string texte, color couleur) =>
@@ -80,7 +121,7 @@ if barstate.islast
         ligne(1, "Limite d'entrée : " + str.tostring(limite, format.mintick), color.orange)
         ligne(2, "Stop : " + str.tostring(stop, format.mintick), color.red)
         ligne(3, "Objectif : " + str.tostring(objectif, format.mintick), color.lime)
-        ligne(4, timenow > fin ? "Terminé" : tropTard ? "Trop tard sur ces cours" : "En cours", tropTard or timenow > fin ? color.orange : color.white)
+        ligne(4, termine ? "Terminé" : tropTard ? "Trop tard sur ces cours" : "En cours", tropTard or termine ? color.orange : color.white)
         ligne(5, "Étude seulement, aucun argent réel", color.gray)
 `;
 }
