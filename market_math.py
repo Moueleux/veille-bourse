@@ -15,8 +15,6 @@ NY_TZ = ZoneInfo("America/New_York")
 MAX_QUOTE_AGE_MINUTES: dict[str, int] = {
     "BTC-USD": 15,
     "ETH-USD": 15,
-    "NVDA": 15,
-    "TTE.PA": 15,
     "GC=F": 30,  # Yahoo free futures feed typically carries ~10-15 min delay
 }
 
@@ -39,7 +37,7 @@ def is_market_open(symbol: str, now_utc: datetime | None = None) -> tuple[bool, 
         return True, "marché crypto 24/7 ouvert"
 
     # Euronext Paris (Mon-Fri 09:00-17:30 Europe/Paris)
-    if symbol == "TTE.PA":
+    if symbol.endswith(".PA"):
         local = now_utc.astimezone(PARIS_TZ)
         if local.weekday() >= 5:
             return False, "Euronext Paris fermé (week-end)"
@@ -48,17 +46,6 @@ def is_market_open(symbol: str, now_utc: datetime | None = None) -> tuple[bool, 
         if time(9, 0) <= local.time() <= time(17, 30):
             return True, "Euronext Paris ouvert"
         return False, f"Euronext Paris fermé ({local.strftime('%H:%M %Z')}, horaires 09:00-17:30)"
-
-    # US Equities NYSE/NASDAQ (Mon-Fri 09:30-16:00 America/New_York)
-    if symbol == "NVDA":
-        local = now_utc.astimezone(NY_TZ)
-        if local.weekday() >= 5:
-            return False, "marché US fermé (week-end)"
-        if (local.month, local.day) in ((1, 1), (7, 4), (12, 25)):
-            return False, "marché US fermé (jour férié)"
-        if time(9, 30) <= local.time() <= time(16, 0):
-            return True, "marché US ouvert"
-        return False, f"marché US fermé ({local.strftime('%H:%M %Z')}, horaires 09:30-16:00)"
 
     # COMEX Gold Futures GC=F (Sun 18:00 - Fri 17:00 ET, daily break 17:00-18:00 ET)
     if symbol == "GC=F":
@@ -75,7 +62,15 @@ def is_market_open(symbol: str, now_utc: datetime | None = None) -> tuple[bool, 
             return False, "COMEX pause quotidienne (17:00-18:00 ET)"
         return True, "COMEX ouvert"
 
-    return False, f"horaires inconnus pour {symbol}"
+    # US Equities NYSE/NASDAQ (Mon-Fri 09:30-16:00 America/New_York)
+    local = now_utc.astimezone(NY_TZ)
+    if local.weekday() >= 5:
+        return False, "marché US fermé (week-end)"
+    if (local.month, local.day) in ((1, 1), (7, 4), (12, 25)):
+        return False, "marché US fermé (jour férié)"
+    if time(9, 30) <= local.time() <= time(16, 0):
+        return True, "marché US ouvert"
+    return False, f"marché US fermé ({local.strftime('%H:%M %Z')}, horaires 09:30-16:00)"
 
 
 def price_before_announcement(quote_df: Any, interval: str, published_at: datetime) -> tuple[float, datetime] | None:
@@ -149,7 +144,7 @@ def fetch_market_snapshot(
 
     # Exclude the current incomplete daily bar if the market is open
     last_bar_date = daily_df.index[-1].date()
-    exchange_tz = PARIS_TZ if symbol == "TTE.PA" else (NY_TZ if symbol in ("NVDA", "GC=F") else UTC_TZ)
+    exchange_tz = PARIS_TZ if symbol.endswith(".PA") else (UTC_TZ if symbol in ("BTC-USD", "ETH-USD") else NY_TZ)
     if market_open and last_bar_date == now_utc.astimezone(exchange_tz).date() and len(daily_df) > atr_window + 5:
         daily_df = daily_df.iloc[:-1]
 

@@ -1,7 +1,7 @@
 "use strict";
 const DATA = "https://raw.githubusercontent.com/Moueleux/veille-bourse/main/historique/";
 const RUNS = "https://api.github.com/repos/Moueleux/veille-bourse/actions/workflows/veille.yml/runs?status=success&per_page=1";
-const NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ether", "NVDA": "Nvidia", "TTE.PA": "TotalEnergies", "GC=F": "Or"};
+const NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ether", "GC=F": "Or"};
 const LABELS = {"sans_chiffre": "discours ou communiqué", "non vérifié": "prévision à vérifier"};
 const $ = (id) => document.getElementById(id);
 const when = (d) => new Date(d).toLocaleString("fr-FR", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
@@ -51,13 +51,15 @@ function analysis(r) {
   if (r.statut !== "aucun signal") {
     const days = `${r.horizon_jours} jour${r.horizon_jours > 1 ? "s" : ""}`;
     const late = r.statut === "trop tard";
-    title = `${late ? "Trop tard : " : ""}${NAMES[r.actif] || r.actif} en ${r.direction}, sur ${days}`;
+    title = `${late ? "Trop tard : " : ""}${NAMES[r.actif] || r.nom || r.actif} en ${r.direction}, sur ${days}`;
     cls += ` ${late ? "tard" : r.direction}`;
   }
   li.append(el("div", "haut", el("span", cls, title), el("span", "doux", when(r.date_utc))));
   const detail = el("p", "doux", `[${LABELS[r.etiquette] || r.etiquette}] `);
-  if (r.statut !== "aucun signal") detail.append(source(r), r.volatilite ? ` · volatilité ${r.volatilite}/10` : "");
+  if (r.statut !== "aucun signal") detail.append(source(r), r.volatilite ? ` · volatilité ${r.volatilite}/10` : "", r.vote ? ` · accord de ${r.vote} IA` : "");
   if (r.campagne !== "standard") detail.append(` (${r.campagne})`);
+  if (r.explication) li.append(el("p", "", r.explication));
+  if (r.risque) li.append(el("p", "", el("strong", "", "Risque : "), r.risque));
   li.append(detail);
   return li;
 }

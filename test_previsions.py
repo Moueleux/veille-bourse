@@ -14,8 +14,10 @@ from rich.console import Console
 
 import pandas as pd
 
+import actions
 import actualites
 import analyze
+import analyzer
 import collectors
 import forecast_verify
 import etat
@@ -23,7 +25,7 @@ import lanceur
 import limites
 import notifications
 import passage_github
-from analyzer import SignalVerdict, prefilter_announcements
+from analyzer import SignalVerdict, count_votes, prefilter_announcements, public_text
 from db import get_connection, init_db, upsert_calendar_events
 from forecast_verify import scale_smt_to_biquote
 from market_math import compute_trade_levels, entry_overshoot_atr, price_before_announcement
@@ -52,12 +54,12 @@ class Rules(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "t.db"
         for target, name, value in ((limites, "STATE_PATH", "l.json"), (limites, "DATA_DIR", ""),
-                                    (forecast_verify, "SMT_CACHE_PATH", "smt.json"), (lanceur, "DB_PATH", "t.db"),
+                                    (forecast_verify, "SMT_CACHE_PATH", "smt.json"), (actions, "CACHE", "a.json"), (lanceur, "DB_PATH", "t.db"),
                                     (lanceur, "STATE_PATH", "lanceur.json")):
             p = patch.object(target, name, Path(self.tmp.name) / value)
             p.start()
             self.addCleanup(p.stop)
-        spacing = patch.dict(limites.MIN_SPACING_SECONDS, {"gemini": 0, "groq": 0})
+        spacing = patch.dict(limites.MIN_SPACING_SECONDS, {"gemini": 0, "groq": 0, "mistral": 0})
         spacing.start()
         self.addCleanup(spacing.stop)
         self.conn = get_connection(self.path)
@@ -82,14 +84,15 @@ class Rules(unittest.TestCase):
         rows = self.poll(events, bq_events)
         return (rows, *self.candidates())
 
-    def run_with(self, direction="hausse", **snap):
-        v = SignalVerdict(actif="BTC-USD", direction=direction, horizon_jours=1, raisons=["x"])
+    def run_with(self, direction="hausse", verdict=None, mistral=(None, "", "refus"), **snap):
+        v = verdict or SignalVerdict(actif="BTC-USD", direction=direction, horizon_jours=1, raisons=["x"])
         out = io.StringIO()
         with patch.object(analyze, "DEFAULT_DB_PATH", self.path), \
              patch.object(analyze, "console", Console(file=out, width=400)), \
              patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c[:max_select], {}, None)), \
              patch.object(analyze, "call_gemini_signal", return_value=(v, "{}", None)), \
              patch.object(analyze, "call_groq_signal", return_value=(v, "{}", None)), \
+             patch.object(analyze, "call_mistral_signal", return_value=mistral), \
              patch.object(analyze, "fetch_market_snapshot", return_value={**SNAP, **snap}):
             self.assertEqual(analyze.run_analysis(), 0)
         return out.getvalue(), [dict(r) for r in self.conn.execute("SELECT * FROM signals ORDER BY id")]
@@ -390,6 +393,89 @@ class Rules(unittest.TestCase):
         rows = json.loads(path.read_text())
         self.assertEqual([r["annonce"] for r in rows], ["Chicago PMI"])
         self.assertNotIn("56.6", path.read_text())
+
+    def test_two_of_three_votes(self):
+        v = lambda a="LMT", d="hausse", h=1: (SignalVerdict(actif=a, direction=d, horizon_jours=h), None)
+        none, down = (None, "HTTP 402"), v("AUCUN", "rien", None)
+        for answers, vote in (((v(), v(), v()), "3/3"), ((v(), v(), none), "2/3"), ((v(), down, v()), "2/3"), ((down, v(), v()), "2/3"),
+                              ((v(), v(d="baisse"), v(h=3)), ""), ((v(), v("RTX"), none), ""), ((down, down, v()), ""), ((v(), none, none), "")):
+            agreeing, got, reason = count_votes(dict(zip(("Gemini", "Groq", "Mistral"), answers)))
+            self.assertEqual((got, len(agreeing)), (vote, int(vote[:1] or 0)), reason)
+        self.assertTrue(count_votes({"Gemini": v(), "Groq": none, "Mistral": none})[2].startswith("erreur"))
+
+    def test_mistral_refusal_is_remembered_and_never_blocks(self):
+        with patch.dict("os.environ", {"MISTRAL_API_KEY": "k" * 12}), \
+             patch.object(analyzer.requests, "post", return_value=MagicMock(status_code=402)) as post:
+            for _ in range(3):
+                self.assertIsNone(analyzer.call_mistral_signal("x")[0])
+            self.assertEqual(post.call_count, 1)
+        self.assertFalse(limites.works("mistral"))
+        self.assertGreater(limites.remaining_analyses(), 0)
+
+    def test_stock_symbol_company_size_and_liquidity(self):
+        good = dict(quoteType="EQUITY", exchange="NYQ", country="United States", longName="Lockheed Martin Corporation", marketCap=1e11, traded=5e8)
+        paris = dict(good, exchange="PAR", country="Netherlands", longName="Airbus SE")
+        for symbol, data, name, ok in (
+            ("LMT", good, "Lockheed Martin", True), ("AIR.PA", paris, "Airbus", True), ("LMT", good, "Boeing", False), ("LMT", good, "", False),
+            ("LMT", dict(good, marketCap=1.9e9), "Lockheed", False), ("LMT", dict(good, traded=9e6), "Lockheed", False),
+            ("TSM", dict(good, country="Taiwan"), "Lockheed", False), ("SPY", dict(good, quoteType="ETF"), "Lockheed", False), ("ZZZ", {}, "Z", False),
+        ):
+            with patch.object(actions, "lookup", return_value=data):
+                self.assertEqual(actions.verify(symbol, [name])[0] is not None, ok, (symbol, name))
+        self.assertEqual([actions.normalize(x) for x in ("brk.b", "$aapl", "air.pa", "GC=F")], ["BRK-B", "AAPL", "AIR.PA", "GC=F"])
+        for bad in ("SAP.DE", "DROP TABLE", "", "^GSPC"):
+            with self.assertRaises(ValueError):
+                actions.normalize(bad)
+
+    def test_stock_signal_carries_explanation_vote_and_risk(self):
+        v = SignalVerdict(actif="LMT", entreprise="Lockheed Martin", direction="hausse", horizon_jours=3,
+                          explication="Une grosse commande peut augmenter ses ventes.", risque="La commande peut être annulée.")
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        with patch.object(actions, "verify", return_value=("Lockheed Martin Corporation", "")):
+            sig = self.run_with(verdict=v, mistral=(v, "{}", None))[1][0]
+        self.assertEqual((sig["status"], sig["vote"], sig["nom_actif"]), ("signal", "3/3", "Lockheed Martin Corporation"))
+        title, body, *_ = notifications.compose(sig)
+        self.assertEqual(title, "Signal : Lockheed Martin Corporation en hausse")
+        for part in ("Accord 3/3", v.explication, "Risque : " + v.risque):
+            self.assertIn(part, body)
+        path = Path(self.tmp.name) / "h.csv"
+        path.write_text("date_utc,annonce,lien\n2026-01-01,ancienne,\n")  # an older file keeps its lines
+        passage_github.export_history(path)
+        rows = list(csv.DictReader(path.open(encoding="utf-8")))
+        self.assertEqual([r["annonce"] for r in rows], ["ancienne", "nouvelle imprévue : sanctions"])
+        self.assertEqual((rows[1]["vote"], rows[1]["explication"], rows[1]["risque"]), ("3/3", v.explication, v.risque))
+
+    def test_announcement_is_kept_when_ais_do_not_answer(self):
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        with patch.object(analyze, "DEFAULT_DB_PATH", self.path), patch.object(analyze, "console", Console(file=io.StringIO())), \
+             patch.object(analyze, "triage_with_gemini", side_effect=lambda c, max_select, already_analyzed=None: (c, {}, None)), \
+             patch.object(analyze.sys, "stderr", io.StringIO()), \
+             patch.multiple(analyze, **{f"call_{n}_signal": MagicMock(return_value=(None, "", "503")) for n in ("gemini", "groq", "mistral")}):
+            self.assertEqual(analyze.run_analysis(), 1)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM signals").fetchone()[0], 0)
+        self.assertEqual(self.run_with()[1][0]["status"], "signal")  # next run
+
+    def test_gemini_overload_is_retried_once(self):
+        busy = type("Busy", (Exception,), {"code": 503})
+        client = MagicMock()
+        client.models.generate_content.side_effect = [busy(), SimpleNamespace(text="ok")]
+        with patch.object(analyzer, "_get_gemini_client", return_value=client):
+            self.assertEqual(analyzer._ask_gemini("x"), "ok")
+
+    def test_refused_stock_gives_no_signal(self):
+        v = SignalVerdict(actif="LMT", entreprise="x", direction="hausse", horizon_jours=1)
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        with patch.object(actions, "verify", return_value=(None, "LMT est trop petite")):
+            sig = self.run_with(verdict=v)[1][0]
+        self.assertEqual((sig["status"], sig["symbol"]), ("aucun signal", None))
+        self.assertIn("trop petite", sig["status_reason"])
+
+    def test_published_text_has_no_figure_link_or_headline(self):
+        title = "EU adopts new sanctions against several Russian oil firms today"
+        for bad in ("Le cours peut gagner 5 dollars bientôt.", "Voir https://spam.example pour gagner.",
+                    "Car EU adopts new sanctions against several Russian oil firms.", "court"):
+            self.assertEqual(public_text([bad], title, "secours"), "secours")
+        self.assertEqual(public_text(["x", "Une phrase simple et correcte."], title, "secours"), "Une phrase simple et correcte.")
 
     def test_state_survives_encryption(self):
         base, dest = Path(self.tmp.name) / "a", Path(self.tmp.name) / "b"

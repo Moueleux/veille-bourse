@@ -50,7 +50,8 @@ OFFICIAL_RSS_FEEDS = (
     },
 )
 
-SYMBOLS = ("BTC-USD", "ETH-USD", "NVDA", "TTE.PA", "GC=F")
+# Stocks are chosen by the AIs and priced only when a signal is examined.
+SYMBOLS = ("BTC-USD", "ETH-USD", "GC=F")
 
 
 def utc_now_iso() -> str:

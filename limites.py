@@ -18,9 +18,10 @@ STATE_PATH = DATA_DIR / "limites.json"
 
 # Free-tier maximums. Groq: read from this account's own response headers (updated at each call).
 # Gemini 3.5 Flash-Lite: 500/day reported for free projects; Google shows the exact figure only in AI Studio.
-DAILY_CAPS = {"gemini": 480, "groq": 100}
+# Mistral: its free mode excludes the API (HTTP 402) as of December 2026; prudent cap if access opens.
+DAILY_CAPS = {"gemini": 480, "groq": 100, "mistral": 200}
 # Minimum spacing: Gemini 10-15 calls/min; Groq 8,000 tokens/min, about 1,500 per analysis.
-MIN_SPACING_SECONDS = {"gemini": 4.0, "groq": 12.0}
+MIN_SPACING_SECONDS = {"gemini": 4.0, "groq": 12.0, "mistral": 1.5}
 DEFAULT_PAUSE_SECONDS = 900
 
 
@@ -55,7 +56,7 @@ def _load() -> dict[str, Any]:
     # Google resets its daily quota at midnight Pacific time; one common day keeps the count simple.
     today = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
     if state.get("day") != today:
-        state = {"day": today, "calls": {}, "pauses": state.get("pauses", {}), "caps": state.get("caps", {})}
+        state = {"day": today, "calls": {}, "pauses": state.get("pauses", {}), "caps": state.get("caps", {}), "works": state.get("works", {})}
     return state
 
 
@@ -85,8 +86,22 @@ def remaining(source: str) -> int:
 
 
 def remaining_analyses() -> int:
-    """One analysis = one Gemini call + one Groq call, after one Gemini sorting call."""
-    return max(0, min(remaining("groq"), remaining("gemini") - 1))
+    """One Gemini sorting call, then at least two of the three AIs for each analysis."""
+    second = max(remaining("groq"), remaining("mistral") if works("mistral") else 0)
+    return max(0, min(second, remaining("gemini") - 1))
+
+
+def works(source: str) -> bool:
+    """True once the provider has really answered, and it is not paused now."""
+    return bool(_load().get("works", {}).get(source)) and not why_blocked(source)
+
+
+def mark_works(source: str, value: bool) -> None:
+    with _guard:
+        state = _load()
+        if state.setdefault("works", {}).get(source) != value:
+            state["works"][source] = value
+            _save(state)
 
 
 def why_blocked(source: str) -> str | None:

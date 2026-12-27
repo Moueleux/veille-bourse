@@ -5,8 +5,8 @@ const SITE = "https://moueleux.github.io/veille-bourse/";
 const DATA = "https://raw.githubusercontent.com/Moueleux/veille-bourse/main/historique/";
 const RUNS = "https://api.github.com/repos/Moueleux/veille-bourse/actions/workflows/veille.yml/runs?status=success&per_page=1";
 const CUT = "=====";
-const NAMES = { "BTC-USD": "Bitcoin", "ETH-USD": "Ether", NVDA: "Nvidia", "TTE.PA": "TotalEnergies", "GC=F": "Or" };
-const SHOWN = 4;
+const NAMES = { "BTC-USD": "Bitcoin", "ETH-USD": "Ether", "GC=F": "Or" };
+const SHOWN = 3;
 
 export const refreshFrequency = 5 * 60 * 1000;
 export const command = [DATA + "signaux.csv", DATA + "prochaines.json", RUNS]
@@ -71,13 +71,15 @@ function Signal({ r, now }) {
   return (
     <div className="signal">
       <div className="ligne">
-        <strong>{NAMES[r.actif] || r.actif} {r.direction === "hausse" ? "↑" : "↓"} {r.direction}</strong>
+        <strong>{NAMES[r.actif] || r.nom || r.actif} {r.direction === "hausse" ? "↑" : "↓"} {r.direction}</strong>
         <span className={active ? "actif" : "inactif"}>{active ? "actif" : "inactif"}</span>
       </div>
       <div className="ligne doux">
-        <span>Volatilité {r.volatilite || "?"}/10</span>
+        <span>Volatilité {r.volatilite || "?"}/10{r.vote ? ` · ${r.vote} IA` : ""}</span>
         <span className="chiffres">{late ? "trop tard" : active ? remaining(left) : "terminé"}</span>
       </div>
+      {r.explication && <div className="texte">{r.explication}</div>}
+      {r.risque && <div className="texte"><b>Risque :</b> {r.risque}</div>}
     </div>
   );
 }
@@ -113,6 +115,8 @@ export const className = `
   .signal { border-top: 1px solid rgba(255, 255, 255, .12); padding: 8px 0; }
   .signal:last-child { padding-bottom: 0; }
   .doux { color: #a9b8b1; font-size: 12px; }
+  .texte { font-size: 12px; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .ligne > span { white-space: nowrap; }
   .chiffres { font-variant-numeric: tabular-nums; }
   .actif { color: #4fd896; font-weight: 600; }
   .inactif { color: #ff8478; font-weight: 600; }

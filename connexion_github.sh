@@ -13,7 +13,7 @@ s=open('.env').read(); open('.env','a').write(('' if s.endswith('\n') else '\n')
 grep -q '^NTFY_SUJET=' .env || .venv/bin/python -c "
 import secrets
 open('.env','a').write('NTFY_SUJET=veille-'+''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(14))+'\n')"
-for K in GEMINI_API_KEY GROQ_API_KEY ETAT_CLE NTFY_SUJET; do
+for K in GEMINI_API_KEY GROQ_API_KEY MISTRAL_API_KEY ETAT_CLE NTFY_SUJET; do
   .venv/bin/python -c "
 import sys; from dotenv import dotenv_values
 sys.stdout.write((dotenv_values('.env').get('$K') or '').strip())" | gh secret set "$K" -R "$REPO"

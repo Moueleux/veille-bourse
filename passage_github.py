@@ -16,7 +16,8 @@ import notifications
 
 HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
 UPCOMING = HISTORY.with_name("prochaines.json")
-COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite")
+COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite",
+           "nom", "vote", "explication", "risque")
 MAX_WATCH = timedelta(minutes=50)
 
 
@@ -25,7 +26,15 @@ def export_history(path: Path = HISTORY) -> int:
     known = set()
     if path.exists():
         with path.open(encoding="utf-8", newline="") as f:
-            known = {(r["date_utc"], r["annonce"], r["lien"]) for r in csv.DictReader(f)}
+            reader = csv.DictReader(f)
+            old = list(reader)
+            outdated = tuple(reader.fieldnames or ()) != COLUMNS
+        known = {(r["date_utc"], r["annonce"], r["lien"]) for r in old}
+        if outdated:  # columns were added: keep every past line
+            with path.open("w", encoding="utf-8", newline="") as f:
+                writer = csv.DictWriter(f, COLUMNS, restval="", extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(old)
     rows = []
     for r in lanceur.query(
         """SELECT s.*, n.url, n.theme FROM signals s LEFT JOIN news_items n ON n.item_uid = s.event_uid
@@ -38,7 +47,8 @@ def export_history(path: Path = HISTORY) -> int:
             uid = r["event_uid"] or ""
             link = r["url"] or (uid if uid.startswith("http") else f"https://{uid}")
         row = (r["created_at_utc"], r["campagne"], r["forecast_status"], name, link, r["publication_age_minutes"],
-               r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "")
+               r["status"], r["symbol"] or "", r["direction"] or "", r["horizon_jours"] or "", r["volatility_score"] or "",
+               *((r[k] or "") if r["status"] != "aucun signal" else "" for k in ("nom_actif", "vote", "explication", "risque")))
         if (row[0], row[3], row[4]) not in known:
             rows.append(row)
     if rows or not path.exists():
@@ -100,6 +110,9 @@ def main() -> int:
         notifications.send("Test réussi", "Les notifications de Veille bourse fonctionnent depuis GitHub.", 3, ("white_check_mark",))
         print("notification de test envoyée")
         return 0
+    if os.getenv("TEST_ANNONCE") == "true":
+        import essai_annonce
+        return essai_annonce.main(notify=True)
     state = etat.restore()
     lanceur.setup_log()
     began = datetime.now(timezone.utc)

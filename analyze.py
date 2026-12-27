@@ -13,6 +13,7 @@ from rich.table import Table
 from analyzer import (
     GEMINI_MODEL,
     GROQ_MODEL,
+    MISTRAL_MODEL,
     CALENDAR_RESERVE,
     MAX_ANALYSES_PER_RUN,
     MAX_PUBLICATION_AGE_MINUTES,
@@ -20,9 +21,11 @@ from analyzer import (
     build_analysis_prompt,
     call_gemini_signal,
     call_groq_signal,
-    check_consensus,
+    call_mistral_signal,
+    count_votes,
     get_recent_central_bank_headlines,
     prefilter_announcements,
+    public_text,
     triage_with_gemini,
 )
 from db import (
@@ -37,7 +40,8 @@ from db import (
     insert_signal,
     insert_triage_run,
 )
-from limites import remaining_analyses, take_lock, why_blocked
+import actions
+from limites import remaining_analyses, take_lock, why_blocked, works
 from market_math import (
     PARIS_TZ,
     compute_trade_levels,
@@ -209,8 +213,8 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
         conn.close()
         return 0
 
-    # Both AIs are needed: if one is unavailable, keep the announcement for the next run.
-    blocked = why_blocked("gemini") or why_blocked("groq")
+    # Two AIs at least are needed: otherwise keep the announcement for the next run.
+    blocked = why_blocked("gemini") or (None if works("mistral") else why_blocked("groq"))
     if blocked:
         console.print(f"[yellow]Analyse reportée : {blocked}[/yellow]")
         print(f"analyse reportée : {blocked}", file=sys.stderr)
@@ -251,7 +255,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
         conn.close()
         return 0
 
-    # 3. Analyse séparée Gemini + Groq avec le MÊME prompt
+    # 3. Analyse séparée des trois IA avec le MÊME prompt
     headlines = get_recent_central_bank_headlines(conn, limit=8)
     results_table = Table(title=f"Résultats d'analyse ({'TEST' if is_test else 'LIVE'} — {PROMPT_VERSION})")
     results_table.add_column("ID")
@@ -260,14 +264,25 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
     results_table.add_column("Prév.")
     results_table.add_column("Gemini")
     results_table.add_column("Groq")
+    results_table.add_column("Mistral")
     results_table.add_column("Verdict")
     results_table.add_column("Détails")
 
+    unanswered = 0
     for ev in selected:
         prompt_text, prompt_sha = build_analysis_prompt(ev, headlines)
         gem_verdict, gem_raw, gem_err = call_gemini_signal(prompt_text)
         groq_verdict, groq_raw, groq_err = call_groq_signal(prompt_text)
-        agreed, consensus_reason = check_consensus(gem_verdict, groq_verdict, gem_err, groq_err)
+        mis_verdict, mis_raw, mis_err = call_mistral_signal(prompt_text)
+        agreeing, vote, consensus_reason = count_votes(
+            {"Gemini": (gem_verdict, gem_err), "Groq": (groq_verdict, groq_err), "Mistral": (mis_verdict, mis_err)}
+        )
+
+        if consensus_reason.startswith("erreur"):
+            # Not recorded, so the next run tries again while the announcement is still fresh.
+            print(f"analyse à refaire : {consensus_reason}", file=sys.stderr)
+            unanswered += 1
+            continue
 
         sig_now, sig_utc, sig_paris, sig_date_paris = _now_stamps()
         # Age at signal time, not at filter time: the AI calls also take time.
@@ -314,6 +329,13 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             "groq_direction": groq_verdict.direction if groq_verdict else None,
             "groq_horizon": groq_verdict.horizon_jours if groq_verdict else None,
             "groq_raisons_json": json.dumps(groq_verdict.raisons, ensure_ascii=False) if groq_verdict else None,
+            "mistral_model": MISTRAL_MODEL,
+            "mistral_raw": mis_raw or mis_err,
+            "mistral_actif": mis_verdict.actif if mis_verdict else None,
+            "mistral_direction": mis_verdict.direction if mis_verdict else None,
+            "mistral_horizon": mis_verdict.horizon_jours if mis_verdict else None,
+            "mistral_raisons_json": json.dumps(mis_verdict.raisons, ensure_ascii=False) if mis_verdict else None,
+            "vote": vote or None,
             "campagne": CAMPAGNE,
             "status": "aucun signal",
             "status_reason": consensus_reason,
@@ -332,11 +354,22 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
                 f"publication trop ancienne ({ev['publication_age_minutes']} min > {MAX_PUBLICATION_AGE_MINUTES} min)"
             )
             detail = record["status_reason"]
-        elif agreed and gem_verdict is not None and gem_verdict.horizon_jours is not None:
-            symbol = gem_verdict.actif
-            direction = gem_verdict.direction
-            horizon = int(gem_verdict.horizon_jours)
+        elif agreeing:
+            symbol = agreeing[0].actif
+            direction = agreeing[0].direction
+            horizon = int(agreeing[0].horizon_jours)
             try:
+                name, refusal = actions.verify(symbol, [v.entreprise for v in agreeing])
+                if refusal:
+                    raise actions.Refused(refusal)
+                record["nom_actif"] = name
+                record["explication"] = public_text(
+                    [v.explication for v in agreeing], ev["name"],
+                    f"Selon {len(agreeing)} IA sur 3, cette annonce peut faire {'monter' if direction == 'hausse' else 'baisser'} : {name}.",
+                )
+                record["risque"] = public_text(
+                    [v.risque for v in agreeing], ev["name"], "Le marché a peut-être déjà réagi, ou l'annonce peut être démentie."
+                )
                 snap = fetch_market_snapshot(symbol, published_at=published_at)
                 record.update(
                     {
@@ -394,7 +427,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
                     record["entry_overshoot_atr"] = overshoot
                     too_late = overshoot > 0
                     record["status"] = "trop tard" if too_late else "signal"
-                    record["status_reason"] = f"{label_tag} consensus Gemini + Groq, publication ≤ 15 min, marché ouvert et cours frais"
+                    record["status_reason"] = f"{label_tag} {consensus_reason}, publication ≤ 15 min, marché ouvert et cours frais"
                     if too_late:
                         record["status_reason"] = (
                             f"{label_tag} trop tard : limite d'entrée déjà dépassée de {overshoot:.2f} ATR"
@@ -408,6 +441,8 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
                         f"obj={_fmt_price(levels['take_profit'], snap['currency'])} | "
                         f"vol={snap['volatility_score']}/10 | exp={levels['expires_at_paris']}"
                     )
+            except actions.Refused as exc:
+                record["status_reason"] = detail = f"{label_tag} action refusée : {exc}"
             except Exception as exc:
                 record["status"] = "aucun signal"
                 record["status_reason"] = f"{label_tag} erreur données marché ({type(exc).__name__}: {exc})"
@@ -424,6 +459,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             if groq_verdict
             else f"ERR: {groq_err}"
         )
+        mis_sum = f"{mis_verdict.actif}/{mis_verdict.direction}/{mis_verdict.horizon_jours}j" if mis_verdict else f"ERR: {mis_err}"
         results_table.add_row(
             str(sig_id),
             ev["name"][:34],
@@ -431,6 +467,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
             escape(label_tag),
             escape(gem_sum),
             escape(groq_sum),
+            escape(mis_sum),
             record["status"],
             escape(detail),
         )
@@ -438,7 +475,7 @@ def run_analysis(is_test: bool = False, max_events: int = MAX_ANALYSES_PER_RUN) 
     console.print(results_table)
     _print_separate_stats(conn, is_test=is_test)
     conn.close()
-    return 0
+    return 1 if unanswered else 0
 
 
 def main() -> int:

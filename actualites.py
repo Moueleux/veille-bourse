@@ -71,6 +71,10 @@ THEMES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
                    r"at war|act of war|war in|strait of hormuz|taiwan strait|martial law)\b"),
         ("énergie", r"\b(?:opec\+?|oil (?:output|supply|exports?|embargo|field|tanker)|pipeline (?:attack|explosion|shut\w*))\b"),
         ("grande entreprise", rf"\b(?:{_COMPANY})\b.*\b(?:{_COMPANY_ACTION})\b|\b(?:{_COMPANY_ACTION})\b.*\b(?:{_COMPANY})\b"),
+        # Decisive events, whatever the company: the AIs then find and verify the stock.
+        ("entreprise", r"\b(?:to acquire|acquires|takeover (?:bid|offer)|buyout (?:bid|offer|deal)|merger (?:deal|agreement|with)|"
+                       r"profit warning|(?:cuts|lowers|slashes|raises|lifts|withdraws) (?:its |full-year |annual |profit |sales )*(?:guidance|outlook|forecast)|"
+                       r"fda (?:approv\w+|reject\w+|clears)|files for bankruptcy|chapter 11)\b"),
         ("chef d'État", rf"\b(?:{_LEADER})\b.*\b(?:{_ACTION})\b|\b(?:{_ACTION})\b.*\b(?:{_LEADER})\b"),
     )
 )

@@ -1,6 +1,6 @@
 """Notifications gratuites via ntfy.sh. Le nom du canal est secret (NTFY_SUJET) : qui le connaît peut lire les messages.
 
-Contenu : actif, sens, durée et étiquette. Jamais de cours ni de titre de presse.
+Contenu : actif, sens, durée, accord des IA, explication et risque. Jamais de cours ni de titre de presse.
 """
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ import requests
 from dotenv import load_dotenv
 
 import lanceur
+from actions import FIXED
 
 BASE = Path(__file__).resolve().parent
 SENT = BASE / "data" / "notifications.json"
 SITE = "https://moueleux.github.io/veille-bourse/"
 RETRY = timedelta(minutes=20)  # after that, an alert would come too late to be useful
-NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ether", "NVDA": "Nvidia", "TTE.PA": "TotalEnergies", "GC=F": "Or"}
 
 
 def send(title: str, message: str, priority: int = 3, tags: tuple[str, ...] = ()) -> None:
@@ -33,13 +33,15 @@ def send(title: str, message: str, priority: int = 3, tags: tuple[str, ...] = ()
 
 
 def compose(row) -> tuple[str, str, int, tuple[str, ...]]:
-    asset = NAMES.get(row["symbol"], row["symbol"])
+    asset = FIXED.get(row["symbol"]) or row["nom_actif"] or row["symbol"]
+    test = "TEST : " if row["is_test"] else ""
     days = f"{row['horizon_jours']} jour" + ("s" if (row["horizon_jours"] or 0) > 1 else "")
-    body = f"[{row['forecast_status']}] Durée visée : {days}. Test, aucun argent réel."
+    why = "\n".join(filter(None, (row["explication"], row["risque"] and f"Risque : {row['risque']}")))
+    body = f"[{row['forecast_status']}] Accord {row['vote'] or '2/2'}. Durée visée : {days}.\n{why}\nAucun argent réel."
     if row["status"] == "signal":
         up = row["direction"] == "hausse"
-        return f"Signal : {asset} en {row['direction']}", body, 4, ("chart_with_upwards_trend" if up else "chart_with_downwards_trend",)
-    return f"Trop tard : {asset} en {row['direction']}", body + " Le cours a déjà dépassé la limite d'entrée.", 2, ("hourglass",)
+        return f"{test}Signal : {asset} en {row['direction']}", body, 4, ("chart_with_upwards_trend" if up else "chart_with_downwards_trend",)
+    return f"{test}Trop tard : {asset} en {row['direction']}", "Le cours a déjà dépassé la limite d'entrée.\n" + body, 2, ("hourglass",)
 
 
 def notify_new(now: datetime | None = None, path: Path = SENT) -> tuple[int, int]:
