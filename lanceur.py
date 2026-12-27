@@ -27,7 +27,7 @@ LOG_PATH = BASE / "journal" / "veille.log"
 BEFORE, AFTER = timedelta(minutes=15), timedelta(minutes=35)
 FULL_EVERY = timedelta(minutes=30)
 # A little under 5 min so that a launch arriving a few seconds early is not skipped.
-NEWS_EVERY = timedelta(minutes=4, seconds=30)
+NEWS_EVERY = timedelta(minutes=3)
 
 log = logging.getLogger("veille")
 
