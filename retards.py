@@ -14,6 +14,9 @@ MAX_MEDIAN_MINUTES = 15
 WINDOW = 30  # the latest measures only: a source can lose or regain its right
 MAX_GAP = timedelta(minutes=11)  # two missed passes: a delay would then be ours, not the source's
 NEVER = {"gdelt"}  # removed from signals by decision: about two hours late
+# Alpaca dates each item from its own half-hourly batch, not from the publication: the automatic measure (4 min) is
+# misleading. Checked by hand on 28 December 2026 against the original pages: number of articles, median delay.
+MEASURED_BY_HAND = {"Alpaca": (10, 156.0)}
 # Feeds read through a time window: their old lines never come back, so they can be forgotten.
 WINDOWED = ("gdelt", "SEC", "Alpaca")
 
@@ -37,6 +40,9 @@ def record(conn: sqlite3.Connection, source: str, items: list[tuple[str, datetim
 
 
 def state(conn: sqlite3.Connection, source: str) -> dict:
+    if source in MEASURED_BY_HAND:
+        count, median = MEASURED_BY_HAND[source]
+        return {"mesures": count, "mediane": median, "etat": ALLOWED if median <= MAX_MEDIAN_MINUTES else SLOW}
     values = [r[0] for r in conn.execute(
         "SELECT delay_minutes FROM source_delays WHERE source = ? AND delay_minutes IS NOT NULL ORDER BY first_seen_utc DESC LIMIT ?",
         (source, WINDOW))]

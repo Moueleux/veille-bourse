@@ -613,6 +613,15 @@ class Rules(unittest.TestCase):
             actualites.store_news(self.conn, [{**self.news("Trump announces 25% tariffs on cars from Europe", 6, "b.com"), "origin": "Alpaca"}], NOW)
             self.assertEqual([(c["mode"], c["origin"]) for c in self.candidates()[0].values()], [("", "Alpaca")])
 
+    def test_alpaca_never_gives_a_signal_whatever_its_own_clock_says(self):
+        self.fast.stop()
+        old = [(f"a{i}", NOW - timedelta(days=1)) for i in range(2)]
+        retards.record(self.conn, "Alpaca", old, NOW - timedelta(minutes=5))
+        retards.record(self.conn, "Alpaca", old + [(f"b{i}", NOW - timedelta(minutes=4)) for i in range(12)], NOW)
+        self.assertEqual(retards.state(self.conn, "Alpaca")["etat"], retards.SLOW)
+        actualites.store_news(self.conn, [{**self.news("Trump announces 25% tariffs on European cars", 4), "origin": "Alpaca"}], NOW)
+        self.assertEqual([c["mode"] for c in self.candidates()[0].values()], ["étude"])
+
     def test_quota_is_spread_over_the_day(self):
         item = lambda i, mode, theme="sanctions": dict(event_uid=str(i), source_kind="imprevue", mode=mode, event_type=theme)
         many = lambda mode, **k: [item(i, mode, **k) for i in range(20)]

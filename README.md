@@ -6,7 +6,7 @@ Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, l
 - Passage automatique prévu toutes les 5 minutes (lancé par cron-job.org, avec l'horaire de GitHub en secours).
 - Actifs : bitcoin, ether, or, et toute grande ou moyenne action américaine ou française (symbole, société, taille, volume et cours vérifiés).
 - Règles : accord d'au moins deux IA sur trois, annonce de 15 minutes maximum, statut « trop tard » si le cours a déjà dépassé la limite d'entrée.
-- Une source donne des signaux seulement si son retard médian est de 15 minutes au plus, sur au moins 10 annonces. GDELT est exclu des signaux et sert aux études hors délai.
+- Une source donne des signaux seulement si son retard médian est de 15 minutes au plus, sur au moins 10 annonces. GDELT est exclu des signaux et sert aux études hors délai. Alpaca aussi : ses actualités arrivent par lots toutes les 30 minutes et portent l'heure du lot, pas celle de la publication (retard médian réel d'environ 2 h 36, contrôlé sur 10 articles).
 - Chaque analyse est vérifiée après 1 heure, 1 jour et 3 jours : [`historique/reussite.json`](historique/reussite.json).
 - Résultats : [`historique/signaux.csv`](historique/signaux.csv). Les cours, prévisions, chiffres et titres de presse n'y figurent pas, car ils appartiennent à leurs sources.
 - La base complète est conservée chiffrée dans la branche `etat`.
