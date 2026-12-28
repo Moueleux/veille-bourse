@@ -17,7 +17,7 @@ import sqlite3
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -30,6 +30,7 @@ from limites import DATA_DIR, http_get
 
 UTC_TZ = timezone.utc
 PARIS_TZ = ZoneInfo("Europe/Paris")
+NEW_YORK = ZoneInfo("America/New_York")
 CACHE_PATH = DATA_DIR / "cache_flux.json"
 HEADERS = {"User-Agent": "veille-bourse-collector/1.0 (+personal-research)"}
 GDELT_INDEX = "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
@@ -243,6 +244,14 @@ def _sec_sizes() -> dict[str, Any]:
     return known
 
 
+def _sec_public_time(accepted: datetime, summary: str) -> datetime:
+    """A report accepted after 5:30 p.m. in New York is made public at 6 a.m. on its filing date, the next working day."""
+    filed = re.search(r"Filed:\s*(\d{4}-\d\d-\d\d)", summary)
+    if filed and date.fromisoformat(filed[1]) > accepted.astimezone(NEW_YORK).date():
+        return datetime.combine(date.fromisoformat(filed[1]), dtime(6), NEW_YORK).astimezone(UTC_TZ)
+    return accepted
+
+
 def parse_sec(raw: bytes, sizes: dict[str, str]) -> list[dict[str, Any]]:
     """8-K reports: the companies too small to be traded here keep no theme, so they only measure the delay."""
     items = []
@@ -258,7 +267,7 @@ def parse_sec(raw: bytes, sizes: dict[str, str]) -> list[dict[str, Any]]:
         ticker = f" ({sizes[cik]})" if cik in sizes else ""
         items.append({"title": f"{name}{ticker} : {reasons or 'rapport officiel'}", "url": link, "domain": "sec.gov", "official": True,
                       "theme": "société américaine" if big and SEC_MAJOR.search(summary) else None, "summary": summary[:500],
-                      "origin": "SEC", "published": datetime.fromtimestamp(calendar.timegm(stamp), UTC_TZ)})
+                      "origin": "SEC", "published": _sec_public_time(datetime.fromtimestamp(calendar.timegm(stamp), UTC_TZ), summary)})
     return items
 
 

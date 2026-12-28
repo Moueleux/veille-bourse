@@ -653,6 +653,14 @@ class Rules(unittest.TestCase):
             self.assertEqual(actualites.sec_text("https://www.sec.gov/x"), "Ionis signs a deal.")
         self.assertEqual(get.call_args[0][0], "https://www.sec.gov/Archives/a/p.htm")
 
+    def test_sec_evening_report_is_public_the_next_working_morning(self):
+        at = lambda text: datetime.fromisoformat(text)
+        public = lambda accepted, filed: actualites._sec_public_time(at(accepted), f"Filed: {filed} AccNo: 1").isoformat()
+        self.assertEqual(public("2026-12-24T00:25:28+00:00", "2026-12-28"), "2026-12-28T11:00:00+00:00")
+        self.assertEqual(public("2026-12-24T00:25:28+00:00", "2026-12-23"), "2026-12-24T00:25:28+00:00")  # same evening in New York
+        self.assertEqual(public("2026-07-01T22:10:00+00:00", "2026-07-02"), "2026-07-02T10:00:00+00:00")  # summer time
+        self.assertEqual(actualites._sec_public_time(at("2026-12-28T14:00:00+00:00"), "").isoformat(), "2026-12-28T14:00:00+00:00")
+
     def test_sec_report_without_release_skips_the_cover_page(self):
         index = '<table><tr><td>8-K</td><td><a href="/ix?doc=/Archives/a/r.htm">r.htm</a></td></tr></table>'
         report = "<html><body>FORM 8-K CURRENT REPORT Commission File Number <p>Item 1.01 Entry into an agreement. Terms.</p></body></html>"
