@@ -17,7 +17,7 @@ Avec [Übersicht](https://tracesof.net/uebersicht/) (gratuit) : `widget-mac/inst
 
 ## Sources
 
-Calendrier : [ShowMyTrades](https://showmytrades.com/tools/economic-calendar), [biquote](https://biquote.io). Sociétés américaines : [SEC](https://www.sec.gov/search-filings). Actualité boursière : [Alpaca](https://alpaca.markets/). Presse mondiale : [The GDELT Project](https://www.gdeltproject.org/). Flux officiels : Fed, BCE, Maison-Blanche, USTR, département de la Défense des États-Unis, Commission européenne, Conseil de l'UE, gouvernement britannique (Open Government Licence), Kremlin (CC BY 4.0), VOA, NVIDIA. Cours : Yahoo Finance via yfinance.
+Calendrier : [ShowMyTrades](https://showmytrades.com/tools/economic-calendar), [biquote](https://biquote.io). Sociétés américaines : [SEC](https://www.sec.gov/search-filings). Actualité boursière : [Alpaca](https://alpaca.markets/). Presse mondiale : [The GDELT Project](https://www.gdeltproject.org/). Flux officiels : Fed, BCE, Maison-Blanche, USTR, département de la Défense des États-Unis, Commission européenne, Conseil de l'UE, gouvernement britannique (Open Government Licence), Kremlin (CC BY 4.0), VOA, NVIDIA. Cours : Yahoo Finance via yfinance. Graphique des cours sur le site : module officiel de TradingView, chargé dans le navigateur du visiteur ; la prévision est un schéma sans prix.
 
 ## Utiliser sa propre copie
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'; connect-src https://raw.githubusercontent.com https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' https://s3.tradingview.com; frame-src https://www.tradingview-widget.com https://s.tradingview.com; img-src 'self'; connect-src https://raw.githubusercontent.com https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Veille bourse</title>
 <meta name="description" content="Annonces qui peuvent faire bouger les marchés, analysées par plusieurs IA. Projet d'étude, aucun argent réel.">
 <meta name="theme-color" content="#0a0807">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icone.png">
 <meta name="apple-mobile-web-app-title" content="Veille bourse">
 <style>
-:root{--fond:#0a0807;--carte:#15110f;--case:#1f1916;--trait:#332a25;--texte:#fbf7f4;--doux:#b9aea6;--orange:#f8641a;--hausse:#3ddc84;--baisse:#ff5468;--attente:#ffd43b;color-scheme:dark}
+:root{--fond:#0a0807;--carte:#15110f;--case:#1f1916;--trait:#332a25;--texte:#fbf7f4;--doux:#b9aea6;--orange:#f8641a;--hausse:#3ddc84;--baisse:#ff5468;--attente:#ffd43b;--cours:#4da3ff;--prevu:#c792ff;color-scheme:dark}
 *{box-sizing:border-box}
 html{background:var(--fond)}
 body{margin:0;color:var(--texte);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
@@ -51,15 +51,31 @@ main{display:grid;gap:22px;padding-top:16px}
 .hausse{color:var(--hausse)}.baisse{color:var(--baisse)}
 .badge{flex:none;font-size:13px;line-height:1.3;font-weight:700;padding:5px 10px;border-radius:8px;color:var(--ton);background:color-mix(in srgb,var(--ton) 16%,var(--carte))}
 .badge.actif{--ton:var(--hausse)}.badge.retard{--ton:var(--attente)}.badge.annule{--ton:var(--baisse)}
-.corps{display:grid;gap:10px}
 .mesures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
 .case{background:var(--case);border-radius:8px;padding:8px 10px;min-width:0}
 .case span{display:block;font-size:12.5px;line-height:1.35;color:var(--doux)}
 .case strong{display:block;font-size:18px;line-height:1.3;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .case.grande{grid-column:1/-1;padding:10px 12px}
 .case.grande strong{font-size:clamp(28px,8vw,34px);line-height:1.15}
-.graphe{display:grid;place-items:center;min-height:116px;border-radius:8px;color:var(--doux);font-size:13px;background:repeating-linear-gradient(0deg,transparent 0 28px,var(--trait) 28px 29px),var(--case)}
-.graphe span{background:var(--case);padding:2px 10px}
+.graphes{display:grid;gap:8px}
+.cadran{background:var(--case);border-radius:8px;padding:10px 12px;min-width:0;display:grid;gap:6px;align-content:start}
+.cadran h4{margin:0;font-size:14px;line-height:1.35;font-weight:700;display:flex;align-items:center;gap:8px}
+.cadran h4::before{content:"";flex:none;width:14px;height:3px;border-radius:2px;background:var(--ton)}
+.cadran .doux{font-size:13px;line-height:1.4}
+.cours{--ton:var(--cours)}.prevision{--ton:var(--prevu)}
+.module{height:206px;margin:0 -10px;overflow:hidden;color-scheme:light}
+.module{position:relative}.module p{padding:0 12px}.module .attente{position:absolute;top:6px}
+.prevision svg{display:block;width:100%;max-width:400px;margin:auto}
+.prevision text{font-size:13px;fill:var(--doux)}
+.prevision .nom{font-weight:700}
+.zone{fill:var(--z);fill-opacity:.17}.nom{--z:var(--texte)}.prevision text.nom{fill:var(--z)}
+.zone.entrer,.nom.entrer{--z:var(--hausse)}.zone.tard,.nom.tard{--z:var(--attente)}.zone.annule,.nom.annule{--z:var(--baisse)}
+.niveau{stroke:var(--doux);stroke-opacity:.65}
+.prevu{stroke:var(--prevu);stroke-width:3;stroke-dasharray:7 5}
+.depart,.fleche{fill:var(--prevu)}
+.prevision text.but{fill:var(--prevu);font-weight:700}
+.eteint{--ton:var(--doux)}
+.eteint :is(.prevu,.depart,.fleche,.zone){opacity:.35}
 .pied{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;border-top:1px solid var(--trait);padding-top:12px}
 .pied .doux{flex:1 1 210px;font-size:13px}
 .copier{font:inherit;font-weight:700;padding:10px 16px;min-height:44px;border:0;border-radius:8px;background:var(--orange);color:#160a03;cursor:pointer}
@@ -100,7 +116,10 @@ footer{padding-top:26px;padding-bottom:max(32px,env(safe-area-inset-bottom));dis
 footer p{max-width:84ch}
 @media (max-width:619px){body::before{opacity:.11}}
 @media (min-width:620px){
-  .corps{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  .mesures{grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr))}
+  .case.grande{grid-column:auto;padding:8px 12px}
+  .case.grande strong{font-size:28px}
+  .graphes{grid-template-columns:repeat(2,minmax(0,1fr))}
   .voyants{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
   .quatre{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
@@ -130,9 +149,10 @@ footer p{max-width:84ch}
 </main>
 <footer class="doux">
 <p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum, venue d'une source assez rapide : retard médian de 15 minutes au plus sur au moins 10 annonces. Les autres analyses sont « à l'essai » ou « hors délai » et ne donnent jamais de signal. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours a dépassé la limite d'entrée. « Annulé » : le cours a touché le stop après le signal, c'est définitif. Ces états sont vérifiés à chaque passage, avec des cours gratuits qui peuvent arriver en retard.</p>
-<p>Sources : <a href="https://showmytrades.com/tools/economic-calendar">Economic calendar by ShowMyTrades</a>, <a href="https://biquote.io">biquote</a>, <a href="https://www.sec.gov/search-filings">SEC</a>, <a href="https://alpaca.markets/">Alpaca</a>, <a href="https://www.gdeltproject.org/">The GDELT Project</a>, flux officiels. <a href="https://github.com/Moueleux/veille-bourse">Code et historique</a>.</p>
+<p>Sources : <a href="https://showmytrades.com/tools/economic-calendar">Economic calendar by ShowMyTrades</a>, <a href="https://biquote.io">biquote</a>, <a href="https://www.sec.gov/search-filings">SEC</a>, <a href="https://alpaca.markets/">Alpaca</a>, <a href="https://www.gdeltproject.org/">The GDELT Project</a>, flux officiels. Graphiques des cours : <a href="https://fr.tradingview.com/">TradingView</a>. <a href="https://github.com/Moueleux/veille-bourse">Code et historique</a>.</p>
 </footer>
 <script src="pine.js"></script>
+<script src="graphe.js"></script>
 <script src="site.js"></script>
 </body>
 </html>
