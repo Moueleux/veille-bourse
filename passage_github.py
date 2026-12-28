@@ -18,7 +18,7 @@ import systeme
 import verification
 from db import get_connection, init_db, insert_signal
 
-HISTORY = Path(__file__).resolve().parent / "historique" / "signaux.csv"
+HISTORY = lanceur.HISTORY
 UPCOMING = HISTORY.with_name("prochaines.json")
 TEST_FILE = HISTORY.with_name("test.csv")  # kept apart: never read by the statistics
 COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite",
@@ -94,6 +94,9 @@ def record_test(row: dict) -> None:
 
 
 def export_test(path: Path = TEST_FILE) -> None:
+    """The TEST card of the site. The first real signal removes it for good."""
+    if lanceur.tests_over():
+        return path.unlink(missing_ok=True)
     rows = lanceur.query("SELECT *, '' AS url, '' AS theme FROM signals WHERE is_test = 1 AND campagne = 'TEST' ORDER BY id DESC LIMIT 1")
     if not rows:
         return
@@ -151,6 +154,9 @@ def one_pass(kind: str, state: str) -> str:
 
 
 def main() -> int:
+    if "true" in (os.getenv("TEST_ANNONCE"), os.getenv("TEST_NOTIFICATION")) and lanceur.tests_over():
+        print("un vrai signal existe : plus aucun essai ni notification TEST")
+        return 0
     if os.getenv("TEST_ANNONCE") == "true":
         import essai_annonce
         state = etat.restore()  # first: the AI calls of the TEST count in the real quotas

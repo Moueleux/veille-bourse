@@ -15,6 +15,7 @@ from unittest.mock import patch
 from rich.console import Console
 
 import analyze
+import lanceur
 import notifications
 from db import get_connection, init_db
 
@@ -77,6 +78,9 @@ def run(which: str, notify: bool) -> bool:
 
 
 def main(notify: bool = False) -> int:
+    if lanceur.tests_over():
+        print("un vrai signal existe : plus aucun essai ni notification TEST")
+        return 0
     results = [run(which, notify) for which in FAKE]
     return 0 if any(results) else 1  # a disagreement between AIs is a valid result
 

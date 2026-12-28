@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import csv
 import json
 import logging
 import os
@@ -23,6 +24,7 @@ BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "data" / "veille_bourse.db"
 STATE_PATH = BASE / "data" / "lanceur.json"
 LOG_PATH = BASE / "journal" / "veille.log"
+HISTORY = BASE / "historique" / "signaux.csv"  # public
 
 BEFORE, AFTER = timedelta(minutes=15), timedelta(minutes=35)
 FULL_EVERY = timedelta(minutes=30)
@@ -76,6 +78,16 @@ def is_due(key: str, every: timedelta, now: datetime) -> bool:
         return True
     elapsed = now - datetime.fromisoformat(last)
     return elapsed >= every or elapsed < timedelta(0)
+
+
+def tests_over() -> bool:
+    """True for good once a real signal exists, in the database or in the published history: no more TEST card or alert."""
+    if query("SELECT 1 FROM signals WHERE is_test = 0 AND status = 'signal' LIMIT 1"):
+        return True
+    if not HISTORY.exists():
+        return False
+    with HISTORY.open(encoding="utf-8", newline="") as f:
+        return any(r.get("statut") == "signal" for r in csv.DictReader(f))
 
 
 def query(sql: str, *args: str) -> list[sqlite3.Row]:

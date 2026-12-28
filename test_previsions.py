@@ -5,6 +5,7 @@ import zipfile
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ import analyze
 import analyzer
 import collect
 import collectors
+import essai_annonce
 import forecast_verify
 import etat
 import lanceur
@@ -31,7 +33,7 @@ import suivi
 import systeme
 import verification
 from analyzer import SignalVerdict, count_votes, prefilter_announcements, public_text
-from db import get_connection, init_db, upsert_calendar_events
+from db import get_connection, init_db, insert_signal, upsert_calendar_events
 from forecast_verify import scale_smt_to_biquote
 from market_math import compute_trade_levels, entry_overshoot_atr, price_before_announcement
 from releases import delay_stats, resolve_releases
@@ -60,7 +62,7 @@ class Rules(unittest.TestCase):
         self.path = Path(self.tmp.name) / "t.db"
         for target, name, value in ((limites, "STATE_PATH", "l.json"), (limites, "DATA_DIR", ""),
                                     (forecast_verify, "SMT_CACHE_PATH", "smt.json"), (actions, "CACHE", "a.json"), (lanceur, "DB_PATH", "t.db"),
-                                    (lanceur, "STATE_PATH", "lanceur.json")):
+                                    (lanceur, "STATE_PATH", "lanceur.json"), (lanceur, "HISTORY", "signaux.csv")):
             p = patch.object(target, name, Path(self.tmp.name) / value)
             p.start()
             self.addCleanup(p.stop)
@@ -426,6 +428,69 @@ class Rules(unittest.TestCase):
         row = next(csv.DictReader(path.open(encoding="utf-8")))
         self.assertEqual((row["campagne"], row["statut"], row["actif"], row["lien"]), ("TEST", "signal", "BTC-USD", ""))
         self.assertNotIn("100.0", path.read_text())
+
+    def test_first_real_signal_ends_the_tests(self):
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        sig = self.run_with()[1][0]
+        self.conn.execute("DELETE FROM signals")
+        self.conn.commit()
+        path, sent = Path(self.tmp.name) / "test.csv", Path(self.tmp.name) / "n.json"
+        passage_github.record_test(sig)
+        self.conn.execute("UPDATE signals SET etat = 'annulé', etat_vu_utc = ?", (NOW.isoformat(),))
+        self.conn.commit()
+        add = lambda status: insert_signal(self.conn, {k: v for k, v in sig.items() if k not in ("id", "outcome_status")} | {"is_test": 0, "status": status})
+        for status in ("aucun signal", "trop tard"):  # not a signal: the TEST card stays
+            add(status)
+        self.conn.execute("UPDATE signals SET created_at_utc = '2020-01-01T00:00:00+00:00' WHERE is_test = 0")
+        self.conn.commit()
+        passage_github.export_test(path)
+        self.assertTrue(path.exists())
+        with patch.object(notifications, "send") as send:
+            self.assertEqual(notifications.notify_new(NOW, sent), (1, 0))
+            self.assertTrue(send.call_args[0][0].startswith("TEST : Annulé"))
+            sent.unlink()
+            add("signal")
+            self.conn.execute("UPDATE signals SET created_at_utc = ? WHERE is_test = 0 AND status = 'signal'", (NOW.isoformat(),))
+            self.conn.commit()
+            send.reset_mock()
+            self.assertEqual(notifications.notify_new(NOW, sent), (1, 0))
+            self.assertNotIn("TEST", send.call_args[0][0])
+            for _ in range(2):  # removed, and never back
+                passage_github.export_test(path)
+                self.assertFalse(path.exists())
+            send.reset_mock()
+            with patch.object(essai_annonce, "run") as run, patch.object(passage_github.etat, "restore") as restore, redirect_stdout(io.StringIO()):
+                self.assertEqual(essai_annonce.main(True), 0)
+                for name in ("TEST_ANNONCE", "TEST_NOTIFICATION"):
+                    with patch.dict("os.environ", {name: "true"}):
+                        self.assertEqual(passage_github.main(), 0)
+            for call in (run, restore, send):
+                call.assert_not_called()
+        # The published history alone is enough: a fresh copy of the project has no database.
+        self.conn.execute("DELETE FROM signals WHERE is_test = 0")
+        self.conn.commit()
+        self.assertFalse(lanceur.tests_over())
+        lanceur.HISTORY.write_text("date_utc,statut\nx,signal\n")
+        self.assertTrue(lanceur.tests_over())
+
+    def test_statistics_never_contain_a_test(self):
+        actualites.store_news(self.conn, [self.news("EU adopts new sanctions against oil firms", official=True)], NOW)
+        sig = self.run_with()[1][0]
+        self.conn.execute("DELETE FROM signals")
+        self.conn.commit()
+        now, path = datetime.fromisoformat(sig["created_at_utc"]) + timedelta(hours=2), Path(self.tmp.name) / "h.csv"
+        passage_github.record_test(sig)
+        self.conn.execute("UPDATE signals SET etat = 'annulé'")
+        self.conn.commit()
+        self.assertEqual({k: systeme.month(now)[k] for k in ("analyses", "a_part", "signaux", "annules")}, dict.fromkeys(("analyses", "a_part", "signaux", "annules"), 0))
+        with patch.object(suivi, "fetch_bars", side_effect=AssertionError("cours demandé pour un TEST")):
+            self.assertEqual(verification.check(now), (0, 0))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM verifications").fetchone()[0], 0)
+        self.assertEqual(passage_github.export_history(path), 0)
+        self.assertNotIn("TEST", path.read_text() if path.exists() else "")
+        insert_signal(self.conn, {k: v for k, v in sig.items() if k not in ("id", "outcome_status")})
+        self.conn.commit()
+        self.assertEqual((systeme.month(now)["analyses"], systeme.month(now)["signaux"], systeme.month(now)["annules"]), (1, 1, 0))
 
     def follow_case(self, direction, bars, at=20, days=1, symbol="BTC-USD", status="signal"):
         """Signal at price 100 (ATR 4): stop 97 and limit 101 when rising, 103 and 99 when falling.

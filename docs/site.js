@@ -254,8 +254,10 @@ const changed = (id, text) => shown[id] !== text && ((shown[id] = text), true);
 
 async function refresh() {
   const runs = get(RUNS).then((r) => r.json());
+  let real = false;  // a real signal exists: the TEST section disappears
+  const history = get(DATA + "signaux.csv").then((r) => r.text());
   await Promise.all([
-    get(DATA + "signaux.csv").then((r) => r.text()).then((text) => {
+    history.then((text) => {
       const rows = parseCsv(text).reverse(), signals = rows.filter((r) => r.statut !== "aucun signal").slice(0, 30);
       if (changed("signaux", JSON.stringify(signals))) list("signaux", signals.map(card), "Aucun signal pour l'instant.", "cartes");
       list("sans", rows.filter((r) => r.statut === "aucun signal").slice(0, 15).map(analysis), "Aucune analyse pour l'instant.");
@@ -263,12 +265,15 @@ async function refresh() {
     }).catch(() => { for (const id of ["signaux", "sans", "stats"]) if (!$(id).children.length) list(id, [], "Données indisponibles, nouvel essai dans 5 minutes."); }),
     get(DATA + "reussite.json").then((r) => r.json()).then(success)
       .catch(() => { if (!$("reussite").children.length) list("reussite", [], "Aucune vérification pour l'instant."); }),
-    get(DATA + "test.csv").then((r) => r.text()).then((text) => {
+    history.then((text) => { real = parseCsv(text).some((r) => r.statut === "signal"); }, () => {}).then(() => {
+      if (real) throw new Error("tests over");
+      return get(DATA + "test.csv");
+    }).then((r) => r.text()).then((text) => {
       if (!changed("test", text)) return;
       const rows = parseCsv(text).filter((r) => r.campagne === "TEST");
       list("test", rows.map(card), "", "cartes");
       $("zone-test").hidden = !rows.length;
-    }).catch(() => {}),
+    }).catch((e) => { if (real || e.message === "404") { $("zone-test").hidden = true; $("test").replaceChildren(); shown.test = ""; } }),
     get(DATA + "prochaines.json").then((r) => r.json()).then((rows) => {
       const next = rows.filter((r) => new Date(r.date_utc) > Date.now()).slice(0, 12);
       list("prochaines", next.map((r) => el("li", "",

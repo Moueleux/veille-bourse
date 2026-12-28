@@ -62,7 +62,8 @@ def notify_new(now: datetime | None = None, path: Path = SENT) -> tuple[int, int
     todo = [(r["id"], compose, r) for r in lanceur.query(
         "SELECT * FROM signals WHERE is_test = 0 AND status IN ('signal', 'trop tard') AND created_at_utc >= ? ORDER BY id", since)]
     todo += [(f"annulé-{r['id']}", compose_cancelled, r) for r in lanceur.query(
-        "SELECT * FROM signals WHERE status = 'signal' AND etat = 'annulé' AND etat_vu_utc >= ? ORDER BY id", since)]
+        "SELECT * FROM signals WHERE status = 'signal' AND etat = 'annulé' AND etat_vu_utc >= ? ORDER BY id", since)
+        if not (r["is_test"] and lanceur.tests_over())]
     for key, message, row in todo:
         if key in done:
             continue
