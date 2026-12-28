@@ -154,7 +154,7 @@ function success(d) {
     el("tr", "", ...[title, ...steps.map((s) => s[1])].map((t) => el("th", "", t))),
     ...rows.map((r) => el("tr", "", ...[r.nom, ...steps.map((s) => cell(r[s[0]]))].map((t) => el("td", "", t))))));
   $("reussite").replaceChildren(table("Avis commun (2 IA ou plus)", d.accord), table("Chaque IA seule", d.ia),
-    el("p", "doux", `Nombre de fois où le cours est allé dans le sens annoncé. Un tirage au hasard donne environ 50 %. Pourcentage affiché à partir de 10 vérifications.${d.en_attente ? ` En attente : ${d.en_attente}.` : ""}`));
+    el("p", "doux", `Nombre de fois où le cours est allé dans le sens annoncé. Le même pari (même actif, même sens) refait en moins de 3 heures compte une seule fois. Un tirage au hasard donne environ 50 %. Pourcentage affiché à partir de 10 vérifications.${d.en_attente ? ` En attente : ${d.en_attente}.` : ""}`));
 }
 
 // ---- État du système ----

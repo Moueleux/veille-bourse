@@ -696,6 +696,19 @@ class Rules(unittest.TestCase):
         verification.export(path)
         self.assertNotRegex(path.read_text(), r"\b(?:99|100|101|500)\b")
 
+    def test_same_bet_within_three_hours_counts_once(self):
+        def bet(n, hours, result, symbol="GC=F", direction="hausse", who="accord", step="1h", mode="étude"):
+            return dict(signal_id=n, qui=who, echeance=step, symbol=symbol, direction=direction, resultat=result, mode=mode, status="aucun signal",
+                        depart_utc=(NOW + timedelta(hours=hours)).isoformat())
+        ids = lambda *bets: [b["signal_id"] for b in verification.distinct(list(bets))]
+        self.assertEqual(ids(bet(3, 2.9, "bon"), bet(1, 0, "mauvais"), bet(2, 1, "bon")), [1])  # the first one, whatever the results
+        self.assertEqual(ids(*(bet(n, 2 * n, "bon") for n in range(5))), [0, 2, 4])  # 3 hours from the bet kept, not from the last repeat
+        self.assertEqual(ids(bet(1, 0, "bon"), bet(2, 3, "bon")), [1, 2])
+        self.assertEqual(ids(bet(1, 0, None), bet(2, 1, "bon")), [1])  # still waiting: its repeat does not replace it
+        self.assertEqual(ids(bet(1, 0, "impossible"), bet(2, 1, "bon")), [2])
+        self.assertEqual(ids(bet(1, 0, "bon"), bet(2, 1, "bon", direction="baisse"), bet(3, 1, "bon", symbol="LMT"), bet(4, 1, "bon", who="Qwen"),
+                             bet(5, 1, "bon", step="1j"), bet(6, 1, "bon", mode="")), [1, 2, 3, 4, 5, 6])
+
     def test_check_waits_for_the_market_then_gives_up(self):
         t0 = NOW - timedelta(days=2)
         self.follow_case("hausse", [])

@@ -2,6 +2,7 @@
 
 Les cours restent dans la base chiffrée. Seuls « bon », « mauvais » et les taux de réussite sont publiés.
 Bourse fermée à l'échéance : c'est le premier cours suivant qui compte.
+Le même pari (même actif, même sens) refait à moins de 3 heures d'écart compte une seule fois.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ GOOD, BAD, IMPOSSIBLE = "bon", "mauvais", "impossible"
 SETTLED = timedelta(minutes=20)  # free quotes arrive late: a bar is final only after this margin
 GIVE_UP = timedelta(days=10)
 MAX_SYMBOLS = 12  # per run
+SAME_BET = timedelta(hours=3)
 AIS = (("Gemini", "gemini"), ("Qwen", "groq"), ("GPT-OSS", "ia3"))
 GROUPS = ("Signaux", "À temps, sans signal", "Sources à l'essai", "Études hors délai")
 PATH = Path(__file__).resolve().parent / "historique" / "reussite.json"
@@ -90,18 +92,36 @@ def group_of(row) -> str:
     return GROUPS[0] if row["status"] == "signal" else GROUPS[1]
 
 
+def distinct(rows: list) -> list:
+    """Keep one bet when the same asset and direction come back within 3 hours of the bet already kept.
+
+    Compared per opinion, group and step, oldest first: a study never hides a signal. A bet that cannot be checked
+    does not count, so it hides nothing. The kept bet is the first one, chosen without looking at its result.
+    """
+    kept, last = [], {}
+    for r in sorted((r for r in rows if r["resultat"] != IMPOSSIBLE), key=lambda r: (r["depart_utc"], r["signal_id"])):
+        key = r["qui"], group_of(r), r["echeance"], r["symbol"], r["direction"]
+        start = datetime.fromisoformat(r["depart_utc"])
+        if key not in last or start - last[key] >= SAME_BET:
+            last[key] = start
+            kept.append(r)
+    return kept
+
+
 def rates() -> dict:
-    """Good answers and number of checks, never mixed between groups. No price."""
+    """Good answers and number of checks, never mixed between groups, repeated bets counted once. No price."""
     empty = lambda: {step: [0, 0] for step in STEPS}
     groups, ais = {g: empty() for g in GROUPS}, {name: empty() for name, _ in AIS}
-    for r in lanceur.query("SELECT v.qui, v.echeance, v.resultat, s.mode, s.status FROM verifications v JOIN signals s ON s.id = v.signal_id "
-                           "WHERE s.is_test = 0 AND v.resultat IN ('bon', 'mauvais')"):
+    waiting = 0
+    for r in distinct(lanceur.query("SELECT v.*, s.mode, s.status FROM verifications v JOIN signals s ON s.id = v.signal_id WHERE s.is_test = 0")):
+        if r["resultat"] is None:
+            waiting += r["qui"] == "accord"
+            continue
         cell = (groups[group_of(r)] if r["qui"] == "accord" else ais[r["qui"]])[r["echeance"]]
         cell[0] += r["resultat"] == GOOD
         cell[1] += 1
-    waiting = lanceur.query("SELECT COUNT(*) FROM verifications v JOIN signals s ON s.id = v.signal_id WHERE s.is_test = 0 AND v.resultat IS NULL AND v.qui = 'accord'")
     return {"accord": [{"nom": k, **v} for k, v in groups.items()], "ia": [{"nom": k, **v} for k, v in ais.items()],
-            "en_attente": waiting[0][0] if waiting else 0}
+            "en_attente": waiting}
 
 
 def export(path: Path = PATH) -> None:
