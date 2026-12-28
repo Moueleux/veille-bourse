@@ -271,11 +271,16 @@ def sec_text(url: str, size: int = 1500) -> str | None:
     page = _sec_get(url).text
     rows = re.findall(r"<tr.*?</tr>", page, re.S)
     docs = [(m[1], _clean(row)) for row in rows if (m := re.search(r'href="(?:/ix\?doc=)?(/Archives/[^"]+\.html?)"', row))]
-    chosen = next((path for path, text in docs if re.search(r"\bEX-99", text)), docs[0][0] if docs else None)
+    release = next((path for path, text in docs if re.search(r"\bEX-99", text)), None)
+    is_release, chosen = bool(release), release or (docs[0][0] if docs else None)
     if not chosen:
         return None
     body = re.sub(r"<(head|script|style|ix:header).*?</\1>", " ", _sec_get(f"https://www.sec.gov{chosen}").text, flags=re.S | re.I)
-    return _clean(body)[:size] or None
+    text = _clean(body)
+    start = re.search(r"\bItem\s*\d\.\d\d", text, re.I)  # a report opens with a long administrative cover page
+    if start and not is_release:
+        text = text[start.start():]
+    return text[:size] or None
 
 
 def parse_alpaca(rows: list[dict[str, Any]], big: set[str]) -> list[dict[str, Any]]:

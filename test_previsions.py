@@ -644,6 +644,12 @@ class Rules(unittest.TestCase):
             self.assertEqual(actualites.sec_text("https://www.sec.gov/x"), "Ionis signs a deal.")
         self.assertEqual(get.call_args[0][0], "https://www.sec.gov/Archives/a/p.htm")
 
+    def test_sec_report_without_release_skips_the_cover_page(self):
+        index = '<table><tr><td>8-K</td><td><a href="/ix?doc=/Archives/a/r.htm">r.htm</a></td></tr></table>'
+        report = "<html><body>FORM 8-K CURRENT REPORT Commission File Number <p>Item 1.01 Entry into an agreement. Terms.</p></body></html>"
+        with patch.object(actualites, "_sec_get", side_effect=[SimpleNamespace(text=index), SimpleNamespace(text=report)]):
+            self.assertEqual(actualites.sec_text("https://www.sec.gov/x"), "Item 1.01 Entry into an agreement. Terms.")
+
     def test_alpaca_news(self):
         row = lambda title, *symbols: dict(headline=title, url=f"https://www.benzinga.com/{len(title)}", created_at="2026-12-28T14:00:00Z", symbols=symbols, summary="")
         got = actualites.parse_alpaca([row("Ionis signs a licensing agreement", "IONS"), row("Tiny Corp signs an agreement", "TINY"),
