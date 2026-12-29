@@ -21,6 +21,13 @@
   "etiquette": "non confirmée"
  },
  {
+  "date_utc": "2026-12-30T19:00:00+00:00",
+  "annonce": "FOMC Minutes",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "sans_chiffre"
+ },
+ {
   "date_utc": "2026-12-31T13:30:00+00:00",
   "annonce": "Initial Jobless Claims",
   "devise": "USD",
