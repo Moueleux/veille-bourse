@@ -110,6 +110,24 @@ function analysis(r) {
     el("p", "doux", `${MODES[r.mode] ? `${MODES[r.mode]} · ` : ""}${label(r)}${campaign(r)}`));
 }
 
+// Analyses sans signal : 12 au départ, 12 de plus à chaque clic. Une actualisation garde ce qui est déjà ouvert.
+const STEP = 12;
+let without = [], visible = STEP;
+function showWithout() {
+  const part = without.slice(0, visible);
+  if (changed("sans", JSON.stringify(part))) list("sans", part.map(analysis), "Aucune analyse pour l'instant.", "colonnes");
+  $("sans-suite").hidden = without.length <= STEP;
+  $("voir-plus").hidden = part.length >= without.length;
+  $("sans-compte").textContent = `${part.length} affichées sur ${without.length}`;
+}
+$("voir-plus").addEventListener("click", () => {
+  const before = visible;
+  visible += STEP;
+  showWithout();
+  const first = $("sans").querySelectorAll("li")[before];  // le clavier continue sur la première analyse ajoutée
+  if (first) { first.tabIndex = -1; first.focus({preventScroll: true}); }
+});
+
 function card(r) {
   const known = NAMES[r.actif], up = r.direction === "hausse";
   const [badge, timer] = liveStatus(r);
@@ -260,7 +278,8 @@ async function refresh() {
     history.then((text) => {
       const rows = parseCsv(text).reverse(), signals = rows.filter((r) => r.statut !== "aucun signal").slice(0, 30);
       if (changed("signaux", JSON.stringify(signals))) list("signaux", signals.map(card), "Aucun signal pour l'instant.", "cartes");
-      list("sans", rows.filter((r) => r.statut === "aucun signal").slice(0, 15).map(analysis), "Aucune analyse pour l'instant.");
+      without = rows.filter((r) => r.statut === "aucun signal");
+      showWithout();
       stats(rows);
     }).catch(() => { for (const id of ["signaux", "sans", "stats"]) if (!$(id).children.length) list(id, [], "Données indisponibles, nouvel essai dans 5 minutes."); }),
     get(DATA + "reussite.json").then((r) => r.json()).then(success)

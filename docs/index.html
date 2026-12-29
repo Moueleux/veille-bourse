@@ -86,13 +86,16 @@ main{display:grid;gap:22px;padding-top:16px}
 .cadre{overflow-x:auto}
 .cadre+.doux,.vide+.doux{margin-top:6px}
 #reussite :is(th,td):not(:first-child){white-space:nowrap}
+#reussite{display:grid;gap:10px;align-items:start}
+#reussite .cadre+.cadre,#reussite .cadre+.doux{margin-top:0}
+#reussite>.doux{grid-column:1/-1}
 .cadre+.cadre{margin-top:10px}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:9px 10px;text-align:right;border-top:1px solid var(--trait)}
 tr:first-child th{border-top:0;font-size:13px;color:var(--doux);font-weight:500;vertical-align:bottom}
 th:first-child,td:first-child{text-align:left;padding-left:14px}
 th:last-child,td:last-child{padding-right:14px}
-#systeme-zone{grid-column:1/-1;min-width:0}
+#reussite-zone,#systeme-zone,#sans-zone{grid-column:1/-1;min-width:0}
 #systeme-zone .doux{font-size:13px}
 .bloc{background:var(--carte);border:1px solid var(--trait);border-radius:12px;padding:14px;display:grid;gap:16px}
 .bloc h3{font-size:15px;margin-bottom:8px}
@@ -112,6 +115,12 @@ th:last-child,td:last-child{padding-right:14px}
 .voyant.vert{background:var(--hausse);box-shadow:0 0 8px rgb(61 220 132/.5)}
 .voyant.jaune{background:var(--attente);box-shadow:0 0 8px rgb(255 212 59/.5)}
 .voyant.rouge{background:var(--baisse);box-shadow:0 0 8px rgb(255 84 104/.5)}
+/* Analyses sans signal : pleine largeur, 1, 2 ou 3 colonnes ; les plus récentes d'abord, de gauche à droite. */
+.colonnes{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.colonnes li{background:var(--carte);border:1px solid var(--trait);border-radius:12px;padding:11px 14px;min-width:0}
+.colonnes .haut{flex-direction:column}
+#sans-suite{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px}
+#sans-suite[hidden]{display:none}
 footer{padding-top:26px;padding-bottom:max(32px,env(safe-area-inset-bottom));display:grid;gap:8px}
 footer p{max-width:84ch}
 @media (max-width:619px){body::before{opacity:.11}}
@@ -122,9 +131,12 @@ footer p{max-width:84ch}
   .graphes{grid-template-columns:repeat(2,minmax(0,1fr))}
   .voyants{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
   .quatre{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .colonnes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #reussite:has(.cadre){grid-template-columns:repeat(auto-fit,minmax(max(350px,40%),1fr))}
 }
 @media (min-width:980px){
   main{grid-template-columns:minmax(0,1fr) 350px;gap:24px}
+  .colonnes{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 </style>
 </head>
@@ -142,10 +154,11 @@ footer p{max-width:84ch}
 <div class="colonne">
 <section><h2>Prochaines annonces suivies</h2><div id="prochaines"></div></section>
 <section><h2>Statistiques</h2><div id="stats"></div></section>
-<section><h2>Taux de réussite</h2><div id="reussite"></div></section>
-<section><h2>Analyses sans signal</h2><div id="sans"></div></section>
 </div>
+<section id="reussite-zone"><h2>Taux de réussite</h2><div id="reussite"></div></section>
 <section id="systeme-zone"><h2>État du système</h2><div id="systeme"></div></section>
+<section id="sans-zone"><h2>Analyses sans signal</h2><div id="sans"></div>
+<div id="sans-suite" hidden><button type="button" class="copier" id="voir-plus">Voir plus</button><span class="doux" id="sans-compte" role="status"></span></div></section>
 </main>
 <footer class="doux">
 <p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum, venue d'une source assez rapide : retard médian de 15 minutes au plus sur au moins 10 annonces. Les autres analyses sont « à l'essai » ou « hors délai » et ne donnent jamais de signal. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours a dépassé la limite d'entrée. « Annulé » : le cours a touché le stop après le signal, c'est définitif. Ces états sont vérifiés à chaque passage, avec des cours gratuits qui peuvent arriver en retard.</p>
