@@ -24,6 +24,7 @@ TEST_FILE = HISTORY.with_name("test.csv")  # kept apart: never read by the stati
 COLUMNS = ("date_utc", "campagne", "etiquette", "annonce", "lien", "age_min", "statut", "actif", "direction", "horizon_jours", "volatilite",
            "nom", "vote", "explication", "risque", "etat", "etat_utc", "mode")
 MAX_WATCH = timedelta(minutes=50)
+NEWS_EVERY = timedelta(minutes=4, seconds=30)
 
 
 def public_row(r) -> tuple:
@@ -123,6 +124,22 @@ def summary(since: str, seconds: float) -> None:
     print(f"{since} passage en {seconds:.0f} s | {sources} | analyses : {len(signals)}", flush=True)
 
 
+def news_page(now: datetime | None = None) -> None:
+    """Read the feeds of the news page, in a process of its own: a slow site can never hold a signal back for long."""
+    try:
+        read_at = datetime.fromisoformat(json.loads((etat.BASE / "data/actualite.json").read_text(encoding="utf-8"))["releve_utc"])
+    except (OSError, ValueError, KeyError):
+        read_at = None
+    if read_at and timedelta(0) <= (now or datetime.now(timezone.utc)) - read_at < NEWS_EVERY:
+        return
+    t0 = time.monotonic()
+    try:
+        ok = subprocess.run([sys.executable, "actu.py"], cwd=etat.BASE, capture_output=True, timeout=45).returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        ok = False
+    print(f"page actualité : {'à jour' if ok else 'en échec, ancienne version gardée'} ({time.monotonic() - t0:.0f} s)", flush=True)
+
+
 def one_pass(kind: str, state: str) -> str:
     start, t0 = datetime.now(timezone.utc).replace(microsecond=0).isoformat(), time.monotonic()
     lanceur.one_pass(kind)
@@ -143,6 +160,7 @@ def one_pass(kind: str, state: str) -> str:
         systeme.write()
     except Exception as exc:  # the block on the site must never stop the monitoring
         print(f"relevé du système en échec : {type(exc).__name__}", flush=True)
+    news_page()
     # Save at once: a later failure must not lose this run.
     state = etat.save(state)
     export_history()

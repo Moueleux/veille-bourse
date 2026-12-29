@@ -22,8 +22,10 @@ BASE = Path(__file__).resolve().parent
 BRANCH = "etat"
 BOT = {"NAME": "github-actions[bot]", "EMAIL": "41898282+github-actions[bot]@users.noreply.github.com"}
 FILES = ("data/cache_flux.json", "data/cache_showmytrades.json", "data/lanceur.json", "data/limites.json",
-         "data/notifications.json", "data/actions.json", "data/sec_tailles.json",
+         "data/notifications.json", "data/actions.json", "data/sec_tailles.json", "data/actualite.json",
          "journal/veille.log", *(f"journal/veille.log.{i}" for i in range(1, 6)))
+
+PUBLIC = ("systeme.json", "actualite.json")
 
 
 def git(*args: str, data: bytes | None = None) -> bytes:
@@ -83,9 +85,10 @@ def restore(dest: Path = BASE) -> str:
 def save(previous: str = "") -> str:
     """Replace the branch by ONE commit (no growth), only if nobody else changed it. Keeps yesterday's copy too."""
     entries = {"etat.enc": git("hash-object", "-w", "--stdin", data=cipher().encrypt(pack())).decode().strip()}
-    report = BASE / "data/systeme.json"
-    if report.exists():  # the only readable file of this branch: figures of the system block, no key, no price
-        entries["systeme.json"] = git("hash-object", "-w", "--stdin", data=report.read_bytes()).decode().strip()
+    # The only readable files of this branch: figures of the system block, and the news page (title, source, time, link).
+    for name in PUBLIC:
+        if (BASE / "data" / name).exists():
+            entries[name] = git("hash-object", "-w", "--stdin", data=(BASE / "data" / name).read_bytes()).decode().strip()
     daily = f"jour-{datetime.now(timezone.utc):%u}.enc"  # seven rolling daily copies
     if previous:
         for line in git("ls-tree", previous).decode().splitlines():

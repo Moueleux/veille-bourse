@@ -104,10 +104,12 @@ const label = (r) => `[${LABELS[r.etiquette] || r.etiquette}]`;
 const MODES = {"essai": "source à l'essai", "étude": "étude hors délai"};
 const campaign = (r) => (r.campagne !== "standard" ? ` (${r.campagne})` : "");
 
+const dated = (li, r) => { li.dataset.date = r.date_utc; return li; };  // cible des liens de la page Actualité
+
 function analysis(r) {
-  return el("li", "",
+  return dated(el("li", "",
     el("div", "haut", el("span", "titre", source(r)), el("span", "doux", when(r.date_utc))),
-    el("p", "doux", `${MODES[r.mode] ? `${MODES[r.mode]} · ` : ""}${label(r)}${campaign(r)}`));
+    el("p", "doux", `${MODES[r.mode] ? `${MODES[r.mode]} · ` : ""}${label(r)}${campaign(r)}`)), r);
 }
 
 // Analyses sans signal : 12 au départ, 12 de plus à chaque clic. Une actualisation garde ce qui est déjà ouvert.
@@ -119,6 +121,19 @@ function showWithout() {
   $("sans-suite").hidden = without.length <= STEP;
   $("voir-plus").hidden = part.length >= without.length;
   $("sans-compte").textContent = `${part.length} affichées sur ${without.length}`;
+}
+// Depuis la page Actualité : ouvre la liste jusqu'à l'analyse demandée et l'entoure.
+let wanted = "";
+function showAnalysis(date) {
+  wanted = date;
+  const at = without.findIndex((r) => r.date_utc === date);
+  if (at >= visible) { visible = Math.ceil((at + 1) / STEP) * STEP; showWithout(); }
+  const li = [...document.querySelectorAll("#signaux li,#sans li")].find((n) => n.dataset.date === date);
+  if (!li) return;  // pas encore chargée : nouvel essai après la lecture des données
+  wanted = "";
+  document.querySelector(".visee")?.classList.remove("visee");
+  li.classList.add("visee");
+  li.scrollIntoView({block: "center"});
 }
 $("voir-plus").addEventListener("click", () => {
   const before = visible;
@@ -144,7 +159,7 @@ function card(r) {
   if (r.risque) li.append(el("p", "", el("strong", "", "Risque : "), r.risque));
   li.append(el("p", "doux", `${when(r.date_utc)} · ${label(r)} `, source(r), campaign(r)));
   if (r.statut === "signal") li.append(el("div", "pied", ...copyButton(r)));
-  return li;
+  return dated(li, r);
 }
 
 function stats(all) {
@@ -281,6 +296,7 @@ async function refresh() {
       without = rows.filter((r) => r.statut === "aucun signal");
       showWithout();
       stats(rows);
+      if (wanted) showAnalysis(wanted);
     }).catch(() => { for (const id of ["signaux", "sans", "stats"]) if (!$(id).children.length) list(id, [], "Données indisponibles, nouvel essai dans 5 minutes."); }),
     get(DATA + "reussite.json").then((r) => r.json()).then(success)
       .catch(() => { if (!$("reussite").children.length) list("reussite", [], "Aucune vérification pour l'instant."); }),

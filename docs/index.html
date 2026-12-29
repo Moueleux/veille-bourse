@@ -14,6 +14,7 @@
 <style>
 :root{--fond:#0a0807;--carte:#15110f;--case:#1f1916;--trait:#332a25;--texte:#fbf7f4;--doux:#b9aea6;--orange:#f8641a;--hausse:#3ddc84;--baisse:#ff5468;--attente:#ffd43b;--cours:#4da3ff;--prevu:#c792ff;color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{background:var(--fond)}
 body{margin:0;color:var(--texte);font:15px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 /* Fond fixe : bougies très atténuées, puis lueur orange. Le contenu reste au-dessus. */
@@ -28,9 +29,9 @@ h2{font-size:17px;font-weight:700;color:var(--orange);margin-bottom:8px}
 h3{font-size:21px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}
 a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--orange)}
 .doux{color:var(--doux);font-size:14px}
-#etat{display:flex;align-items:center;gap:8px;color:var(--texte)}
-#point{width:9px;height:9px;border-radius:50%;background:var(--doux);flex:none}
-#point.ok{background:var(--hausse)}#point.retard{background:var(--attente)}
+#etat,#etat-actu{display:flex;align-items:center;gap:8px;color:var(--texte)}
+#point,.point{width:9px;height:9px;border-radius:50%;background:var(--doux);flex:none}
+#point.ok,.point.ok{background:var(--hausse)}#point.retard,.point.retard{background:var(--attente)}
 .avis{flex-basis:100%}
 main{display:grid;gap:22px;padding-top:16px}
 .colonne{display:grid;gap:22px;align-content:start;min-width:0}
@@ -124,7 +125,64 @@ th:last-child,td:last-child{padding-right:14px}
 footer{padding-top:26px;padding-bottom:max(32px,env(safe-area-inset-bottom));display:grid;gap:8px}
 footer p{max-width:84ch}
 @media (max-width:619px){body::before{opacity:.11}}
-@media (min-width:620px){
+/* Menu en verre : à gauche, réduit aux icônes sur écran moyen, en bas sur téléphone. La bulle blanche glisse vers la page choisie. */
+.page{container:page/inline-size;min-width:0}
+.verre{background:linear-gradient(160deg,rgb(255 255 255/.13),rgb(255 255 255/.04) 50%,rgb(255 255 255/.08)),rgb(38 27 21/.46);-webkit-backdrop-filter:blur(20px) saturate(190%);backdrop-filter:blur(20px) saturate(190%);box-shadow:inset 0 1px 6px rgb(255 255 255/.1),0 14px 40px rgb(0 0 0/.45)}
+/* Bord lumineux d'un pixel, plus vif en haut à gauche et en bas à droite, comme un reflet sur du verre. */
+.verre::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(145deg,rgb(255 255 255/.7),rgb(255 255 255/.14) 30%,rgb(255 255 255/.1) 68%,rgb(255 255 255/.5));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+#menu{position:fixed;z-index:10;--pas:0;display:grid;gap:4px;padding:6px;border-radius:30px;left:50%;bottom:max(12px,env(safe-area-inset-bottom));width:min(340px,calc(100% - 32px));grid-template-columns:1fr 1fr;transform:translateX(-50%)}
+[data-page=actualite] #menu{--pas:1}
+#menu::before{content:"";position:absolute;left:6px;top:6px;width:calc(50% - 8px);height:calc(100% - 12px);border-radius:24px;background:rgb(255 255 255/.95);box-shadow:0 3px 12px rgb(0 0 0/.3);transform:translateX(calc(var(--pas)*(100% + 4px)));transition:transform .38s cubic-bezier(.3,1.25,.5,1)}
+#menu a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border-radius:24px;font-size:12.5px;line-height:1.2;font-weight:600;text-decoration:none;transition:color .2s}
+#menu a:not([aria-current]):hover{background:rgb(255 255 255/.1)}
+#menu a[aria-current]{color:#160a03}
+#menu svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#menu a[aria-current] svg{color:#c9470a}
+.pied-page{padding-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 92px)}
+@media (min-width:760px){
+  #menu{left:16px;top:16px;bottom:auto;width:96px;grid-template-columns:1fr;transform:none}
+  #menu::before{width:calc(100% - 12px);height:calc(50% - 8px);transform:translateY(calc(var(--pas)*(100% + 4px)))}
+  #menu a{min-height:66px}
+  .page{margin-left:112px}
+  .pied-page{padding-bottom:32px}
+}
+@media (min-width:1180px){
+  #menu{width:204px}
+  #menu a{flex-direction:row;justify-content:flex-start;gap:12px;min-height:50px;padding:0 16px;font-size:16px}
+  .page{margin-left:220px}
+}
+@media (prefers-reduced-motion:reduce){#menu::before{transition:none}}
+@media (prefers-reduced-transparency:reduce){.verre{background:#2a1f19}}
+#page-actualite{gap:14px}
+#page-actualite>*{grid-column:1/-1;min-width:0}
+#filtres{position:relative;display:flex;gap:4px;padding:5px;border-radius:26px;width:fit-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
+#filtres a{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 15px;border-radius:22px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .2s,color .2s}
+#filtres small{font-size:12.5px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+#filtres a:not([aria-current]):hover{background:rgb(255 255 255/.1)}
+#filtres a[aria-current]{background:rgb(255 255 255/.95);color:#160a03;box-shadow:0 3px 12px rgb(0 0 0/.3)}
+@container page (max-width:480px){#filtres{width:100%}#filtres a{flex:1 1 auto;justify-content:center;padding:0 8px;font-size:14px}#filtres small{display:none}}
+.info h3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+#presse{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#presse .doux{flex:0 1 auto;margin-right:4px}
+#presse a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:22px;font-weight:600;text-decoration:none;background:var(--carte);border:1px solid rgb(248 100 26/.55)}
+#presse a:hover{background:rgb(248 100 26/.16)}
+#presse a span{color:var(--orange)}
+.colonnes .info{padding:14px;display:grid;gap:8px;align-content:start}
+.info .haut{flex-direction:row;align-items:center}
+.info h3{font-size:17px;line-height:1.32}
+.info h3 a,.autres a{text-decoration-color:transparent}
+.info h3 a:hover,.autres a:hover{text-decoration-color:var(--orange)}
+.info .doux{font-size:13px}
+.themes{display:flex;flex-wrap:wrap;gap:4px 6px}
+.theme{font-size:12.5px;line-height:1.3;font-weight:600;padding:3px 9px;border-radius:99px;color:var(--orange);background:rgb(248 100 26/.14)}
+.info summary{cursor:pointer;font-size:14px;padding:6px 0;color:var(--doux)}
+.info summary:hover{color:var(--texte)}
+.colonnes .autres{list-style:none;margin:0;padding:0;font-size:14.5px;line-height:1.4}
+.colonnes .autres li{background:none;border:0;border-top:1px solid var(--trait);border-radius:0;padding:9px 0}
+.vers-analyse{justify-self:start;font-size:14px;font-weight:600;color:var(--orange);padding:5px 0}
+#infos-suite{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.visee{outline:2px solid var(--orange);outline-offset:3px}
+@container page (min-width:588px){
   .mesures{grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr))}
   .case.grande{grid-column:auto;padding:8px 12px}
   .case.grande strong{font-size:28px}
@@ -134,19 +192,25 @@ footer p{max-width:84ch}
   .colonnes{grid-template-columns:repeat(2,minmax(0,1fr))}
   #reussite:has(.cadre){grid-template-columns:repeat(auto-fit,minmax(max(350px,40%),1fr))}
 }
-@media (min-width:980px){
+@container page (min-width:900px){
   main{grid-template-columns:minmax(0,1fr) 350px;gap:24px}
   .colonnes{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 </style>
 </head>
 <body>
+<nav id="menu" class="verre" aria-label="Pages">
+<a id="menu-trading" href="#trading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v3M6 15v4M12 6v3M12 17v4M18 3v2M18 12v5"/><rect x="4" y="6" width="4" height="9" rx="1"/><rect x="10" y="9" width="4" height="8" rx="1"/><rect x="16" y="5" width="4" height="7" rx="1"/></svg>Trading</a>
+<a id="menu-actualite" href="#actualite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v13a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zM17 9h3v9a2 2 0 0 1-2 2M7 9h7M7 12.5h7M7 16h4"/></svg>Actualité</a>
+</nav>
+<div class="page">
 <header>
 <h1>Veille bourse</h1>
 <div id="etat" class="doux" role="status"><span id="point"></span><span id="passage">Recherche du dernier passage…</span></div>
+<div id="etat-actu" class="doux" role="status" hidden><span id="point-actu" class="point"></span><span id="releve">Chargement des actualités…</span></div>
 <p class="doux avis">Projet d'étude. Aucun argent réel, aucun conseil en investissement.</p>
 </header>
-<main>
+<main id="page-trading">
 <div class="colonne">
 <section><h2>Signaux</h2><div id="signaux"></div></section>
 <section id="zone-test" hidden><h2>TEST</h2><p class="doux">Exemple fictif, tiré d'une fausse annonce. Il ne compte pas dans les statistiques.</p><div id="test"></div></section>
@@ -160,12 +224,36 @@ footer p{max-width:84ch}
 <section id="sans-zone"><h2>Analyses sans signal</h2><div id="sans"></div>
 <div id="sans-suite" hidden><button type="button" class="copier" id="voir-plus">Voir plus</button><span class="doux" id="sans-compte" role="status"></span></div></section>
 </main>
-<footer class="doux">
+<main id="page-actualite" hidden>
+<nav id="filtres" class="verre" aria-label="Rubriques">
+<a id="filtre-tout" href="#actualite">Tout <small></small></a>
+<a id="filtre-economie" href="#actualite/economie">Économie <small></small></a>
+<a id="filtre-international" href="#actualite/international">International <small></small></a>
+<a id="filtre-france" href="#actualite/france">France <small></small></a>
+</nav>
+<div id="presse" hidden>
+<span class="doux">Lire aussi la politique sur leurs sites :</span>
+<a href="https://www.franceinfo.fr/politique/" target="_blank" rel="noopener noreferrer">franceinfo <span aria-hidden="true">↗</span></a>
+<a href="https://www.lemonde.fr/politique/" target="_blank" rel="noopener noreferrer">Le Monde <span aria-hidden="true">↗</span></a>
+<a href="https://www.lefigaro.fr/politique" target="_blank" rel="noopener noreferrer">Le Figaro <span aria-hidden="true">↗</span></a>
+</div>
+<div id="infos"></div>
+<div id="infos-suite" hidden><button type="button" class="copier" id="infos-plus">Voir plus</button><span class="doux" id="infos-compte" role="status"></span></div>
+</main>
+<footer id="pied-trading" class="doux pied-page">
 <p>Un signal demande l'accord d'au moins deux IA sur trois (Gemini, Qwen et GPT-OSS) sur une annonce de 15 minutes maximum, venue d'une source assez rapide : retard médian de 15 minutes au plus sur au moins 10 annonces. Les autres analyses sont « à l'essai » ou « hors délai » et ne donnent jamais de signal. Les actions sont américaines ou françaises, grandes ou moyennes. Les explications sont écrites par les IA et peuvent être fausses. « Trop tard » : le cours a dépassé la limite d'entrée. « Annulé » : le cours a touché le stop après le signal, c'est définitif. Ces états sont vérifiés à chaque passage, avec des cours gratuits qui peuvent arriver en retard.</p>
 <p>Sources : <a href="https://showmytrades.com/tools/economic-calendar">Economic calendar by ShowMyTrades</a>, <a href="https://biquote.io">biquote</a>, <a href="https://www.sec.gov/search-filings">SEC</a>, <a href="https://alpaca.markets/">Alpaca</a>, <a href="https://www.gdeltproject.org/">The GDELT Project</a>, flux officiels. Graphiques des cours : <a href="https://fr.tradingview.com/">TradingView</a>. <a href="https://github.com/Moueleux/veille-bourse">Code et historique</a>.</p>
 </footer>
+<footer id="pied-actualite" class="doux pied-page" hidden>
+<p>Information seulement : aucun pari, aucune notification, aucune IA sur cette page. Le tri et le regroupement sont automatiques et peuvent se tromper. Seuls le titre, la source, l'heure et le lien sont affichés ; les articles restent chez leurs auteurs.</p>
+<p id="pannes"></p>
+<p>Sources : <a href="https://ici.radio-canada.ca/rss">Radio-Canada</a>, <a href="https://theconversation.com/fr">The Conversation</a> (CC BY-ND), <a href="https://basta.media/">Basta!</a> et <a href="https://multinationales.org/fr/">Observatoire des multinationales</a> (CC BY-NC-ND), <a href="https://voxeurop.eu/fr/">Voxeurop</a> (CC BY-NC-SA), <a href="https://fr.globalvoices.org/">Global Voices</a> (CC BY), <a href="https://www.elysee.fr/">Élysée</a> (Licence ouverte), <a href="https://ec.europa.eu/commission/presscorner/home/fr">Commission européenne</a>, <a href="https://www.ecb.europa.eu/">BCE</a>, <a href="https://www.federalreserve.gov/">Réserve fédérale</a>, <a href="https://www.sec.gov/">SEC</a>.</p>
+<p>Organismes publics français, lus une fois par heure : <a href="https://www.insee.fr/">Insee</a>, <a href="https://www.vie-publique.fr/">Vie publique</a>, <a href="https://www.service-public.gouv.fr/">Service Public</a> et <a href="https://www.info-financiere.gouv.fr/">info-financiere.gouv.fr</a> (DILA) sous Licence ouverte, <a href="https://www.assemblee-nationale.fr/">Assemblée nationale</a>, <a href="https://www.conseil-constitutionnel.fr/">Conseil constitutionnel</a>, <a href="https://www.ccomptes.fr/">Cour des comptes</a>. Les boutons vers franceinfo, Le Monde et Le Figaro sont de simples liens : aucun de leurs articles n'est repris.</p>
+</footer>
+</div>
 <script src="pine.js"></script>
 <script src="graphe.js"></script>
 <script src="site.js"></script>
+<script src="actu.js"></script>
 </body>
 </html>
