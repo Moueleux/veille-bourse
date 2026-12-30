@@ -229,3 +229,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-28T10:36:03+00:00,test quota max,imprévue recoupée,nouvelle imprévue : actualité boursière,https://www.manilatimes.net/tmt-newswire/globenewswire,94.32,aucun signal,,,,,,,,,,,étude
 2026-12-28T15:06:11+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://moomoo.com/hans/news/post/1008662057/surgery-partners-receives-unsolicited-takeover-bid-from-unitedhealth-group-update,34.7,aucun signal,UNH,baisse,3,,,,,,,,étude
 2026-12-30T14:37:04+00:00,test quota max,imprévue recoupée,nouvelle imprévue : actualité boursière,https://www.prnewswire.com/news-releases/synchrony-to-announce-fourth-quarter-2026-financial-results-on-january-27-2027-302972813.html,5.23,aucun signal,,,,,,,,,,,étude
+2026-12-30T14:52:00+00:00,test quota max,non confirmée,Chicago PMI,,7.0,aucun signal,GC=F,hausse,1,6,,,,,,,
