@@ -1,12 +1,5 @@
 [
  {
-  "date_utc": "2026-12-29T14:00:00+00:00",
-  "annonce": "Housing Price Index MoM",
-  "devise": "USD",
-  "importance": "medium",
-  "etiquette": "non confirmée"
- },
- {
   "date_utc": "2026-12-30T08:00:00+00:00",
   "annonce": "Harmonized Index of Consumer Prices  YoY (ES)",
   "devise": "EUR",
