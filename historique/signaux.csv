@@ -253,3 +253,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T18:46:30+00:00,test quota max,imprévue officielle,nouvelle imprévue : guerre,https://www.whitehouse.gov/presidential-actions/2026/12/joint-declaration-by-the-shield-of-the-americas-on-cuba/,28.22,aucun signal,,,,,,,,,,,étude
 2026-12-30T18:51:48+00:00,test quota max,imprévue recoupée,nouvelle imprévue : chef d'État,https://www.dailymail.com/news/article-16402407/Netanyahu-never-spoke-Trump-Cuba-Israeli-intel.html,119.8,aucun signal,,,,,,,,,,,étude
 2026-12-30T19:00:25+00:00,test quota max,sans_chiffre,FOMC Minutes,,0.42,aucun signal,,,,,,,,,,,
+2026-12-30T19:05:02+00:00,test quota max,sans_chiffre,communiqué Fed/BCE,https://www.federalreserve.gov/newsevents/pressreleases/monetary20261230a.htm,5.03,aucun signal,,,,,,,,,,,essai
