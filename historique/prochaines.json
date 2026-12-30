@@ -26,5 +26,26 @@
   "devise": "USD",
   "importance": "medium",
   "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-05T15:00:00+00:00",
+  "annonce": "ISM Manufacturing PMI",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-05T15:00:00+00:00",
+  "annonce": "ISM Manufacturing Prices Paid",
+  "devise": "USD",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-05T15:00:00+00:00",
+  "annonce": "JOLTS Job Openings",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "confirmée"
  }
 ]
