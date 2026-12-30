@@ -217,3 +217,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-28T13:01:32+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/91388/000009138826000079/0000091388-26-000079-index.htm,0.93,aucun signal,,,,,,,,,,,
 2026-12-28T13:11:16+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/1920406/000162828026081212/0001628280-26-081212-index.htm,9.85,aucun signal,,,,,,,,,,,
 2026-12-30T13:11:26+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://www.yahoo.com/news/articles/russian-air-attack-strikes-buildings-231211811.html,109.43,aucun signal,GC=F,hausse,1,,,,,,,,étude
+2026-12-28T13:26:02+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/1638833/000110465926140804/0001104659-26-140804-index.htm,11.0,aucun signal,SGRY,hausse,3,1,,,,,,,
