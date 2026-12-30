@@ -255,3 +255,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T19:00:25+00:00,test quota max,sans_chiffre,FOMC Minutes,,0.42,aucun signal,,,,,,,,,,,
 2026-12-30T19:05:02+00:00,test quota max,sans_chiffre,communiqué Fed/BCE,https://www.federalreserve.gov/newsevents/pressreleases/monetary20261230a.htm,5.03,aucun signal,,,,,,,,,,,essai
 2026-12-30T19:22:32+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://www.idahostatejournal.com/news/national/airstrikes-reported-across-yemen-and-saudi-arabia-and-other-mideast-news/article_65952aa4-2b85-5b4f-ab03-1506009674ce.html,49.53,aucun signal,GC=F,hausse,3,,,,,,,,étude
+2026-12-30T19:51:01+00:00,test quota max,imprévue source unique,nouvelle imprévue : actualité boursière,https://de.marketscreener.com/boerse-nachrichten/nu-holdings-insider-verkaufte-laut-aktueller-sec-mitteilung-aktien-im-wert-von-3-363-mio-usd-ce7959d8df80fe26,18.75,aucun signal,,,,,,,,,,,étude
