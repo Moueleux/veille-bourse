@@ -54,6 +54,7 @@ CAMPAGNE = "test quota max"
 CALENDAR_RESERVE = 10  # kept for scheduled releases when the daily quota runs low
 TRIAL_RESERVE = 30  # trials and studies stop earlier, to leave room for possible signals
 NEWS_PER_HOUR, TRIALS_PER_HOUR, STUDIES_PER_HOUR = 12, 4, 3  # spread the free quota over the day
+GRAVE_EXTRA = 2  # two more per hour, for grave events only; the daily quotas do not change
 COMPANY_THEMES = {"société américaine", "actualité boursière", "grande entreprise"}
 LABELS_IMPREVUES = ("imprévue officielle", "imprévue recoupée", "imprévue source unique")
 
@@ -154,7 +155,7 @@ def _print_separate_stats(conn, is_test: bool) -> None:
 
 
 def choose(conn, candidates: list[dict], quota: int, now: datetime) -> list[dict]:
-    """No sorting by importance: everything is analysed, in order, as far as the free quotas allow."""
+    """Grave events first, then everything in order, as far as the free quotas allow."""
     left = remaining_analyses()
     news, studies = conn.execute(
         "SELECT COUNT(*), COALESCE(SUM(mode = 'étude'), 0) FROM signals WHERE is_test = 0 AND source_kind = 'imprevue' AND created_at_utc >= ?",
@@ -167,10 +168,10 @@ def choose(conn, candidates: list[dict], quota: int, now: datetime) -> list[dict
         if c["source_kind"] == "imprevue":
             # Company news cannot give a signal while the exchange is closed: same pace as a trial.
             apart = c["mode"] or (c["event_type"] in COMPANY_THEMES and not us_open)
-            if left <= (TRIAL_RESERVE if apart else CALENDAR_RESERVE) or news >= (TRIALS_PER_HOUR if apart else NEWS_PER_HOUR):
+            if left <= (TRIAL_RESERVE if apart else CALENDAR_RESERVE) or news >= (TRIALS_PER_HOUR + (GRAVE_EXTRA if c.get("grave") else 0) if apart else NEWS_PER_HOUR):
                 continue
             if c["mode"] == "étude":
-                if studies >= STUDIES_PER_HOUR:
+                if studies >= STUDIES_PER_HOUR and not c.get("grave"):
                     continue
                 studies += 1
             news += 1

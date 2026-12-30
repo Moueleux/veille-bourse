@@ -5,6 +5,7 @@ Projet d'étude : repérer les annonces qui peuvent faire bouger les marchés, l
 - Site : https://moueleux.github.io/veille-bourse/
 - Passage automatique prévu toutes les 5 minutes (lancé par cron-job.org, avec l'horaire de GitHub en secours).
 - Page « Actualité » : information seulement, sans pari, sans notification et sans IA. Elle affiche le titre, la source, l'heure et le lien, et uniquement pour des sources dont les conditions le permettent.
+- « Alerte info » : une notification sans pari quand au moins 4 sites, avec 3 formulations différentes, rapportent le même événement grave et nouveau. Une seule par événement ; celles de la nuit (23 h à 7 h) partent à 7 h. Ces événements passent aussi en premier pour l'analyse.
 - Actifs : bitcoin, ether, or, et toute grande ou moyenne action américaine ou française (symbole, société, taille, volume et cours vérifiés).
 - Règles : accord d'au moins deux IA sur trois, annonce de 15 minutes maximum, statut « trop tard » si le cours a déjà dépassé la limite d'entrée.
 - Une source donne des signaux seulement si son retard médian est de 15 minutes au plus, sur au moins 10 annonces. GDELT est exclu des signaux et sert aux études hors délai. Alpaca aussi : ses actualités arrivent par lots toutes les 30 minutes et portent l'heure du lot, pas celle de la publication (retard médian réel d'environ 2 h 36, contrôlé sur 10 articles).

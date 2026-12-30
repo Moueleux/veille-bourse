@@ -14,6 +14,7 @@ from google import genai
 from groq import Groq
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+import alertes
 import limites
 import retards
 from actions import FIXED, normalize
@@ -101,6 +102,20 @@ def compute_surprise_pct(actual: float | None, forecast: float | None) -> float 
     if abs(forecast) < 1e-9:
         return None
     return round(((actual - forecast) / abs(forecast)) * 100.0, 2)
+
+
+def mark_grave(conn: sqlite3.Connection, candidates: list[dict], now: datetime) -> None:
+    """A grave event is analysed first, once: its later articles take their normal turn."""
+    since = (now - timedelta(hours=12)).isoformat()
+    done = {found[1] for r in conn.execute(
+        "SELECT n.title FROM signals s JOIN news_items n ON n.item_uid = s.event_uid WHERE s.is_test = 0 AND s.created_at_utc >= ?", (since,))
+        if (found := alertes.gravity(r["title"]))}
+    news = [c for c in candidates if c["source_kind"] == "imprevue"]
+    for c in sorted(news, key=lambda c: (-c["prefilter_score"], c["publication_age_minutes"])):
+        found = alertes.gravity(c["name"])
+        if found and found[1] not in done:
+            c["grave"] = " : ".join(found)
+            done.add(found[1])
 
 
 def prefilter_announcements(
@@ -352,7 +367,8 @@ def prefilter_announcements(
             }
         )
 
-    candidates.sort(key=lambda c: (("", "essai", "étude").index(c["mode"]), -c["prefilter_score"], c["publication_age_minutes"]))
+    mark_grave(conn, candidates, now)
+    candidates.sort(key=lambda c: (not c.get("grave"), ("", "essai", "étude").index(c["mode"]), -c["prefilter_score"], c["publication_age_minutes"]))
     return candidates[:max_candidates], stats
 
 

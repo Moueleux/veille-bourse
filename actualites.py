@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +26,7 @@ from zoneinfo import ZoneInfo
 import feedparser
 from dotenv import load_dotenv
 
+import alertes
 import retards
 from limites import DATA_DIR, http_get
 
@@ -192,6 +194,22 @@ def parse_gdelt(raw: str) -> list[dict[str, Any]]:
     return items
 
 
+def gdelt_titles(raw: str) -> list[tuple[datetime | None, str, str]]:
+    """Every title of the file (publication if known, site, title), for the info alerts only."""
+    rows = []
+    for line in raw.split("\n"):
+        cols = line.split("\t")
+        found = re.search(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", cols[26]) if len(cols) >= 27 else None
+        if found:
+            stamp = re.search(r"<PAGE_PRECISEPUBTIMESTAMP>(\d{14})<", cols[26])
+            try:
+                at = datetime.strptime(stamp[1], "%Y%m%d%H%M%S").replace(tzinfo=UTC_TZ) if stamp else None
+            except ValueError:
+                at = None
+            rows.append((at, cols[3], _clean(html.unescape(found[1]))))
+    return rows
+
+
 def _fetch_gdelt(seen: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Each 15-minute file is downloaded once only."""
     index = http_get("gdelt", GDELT_INDEX, headers=HEADERS, timeout=15)
@@ -214,7 +232,12 @@ def _fetch_gdelt(seen: dict[str, str]) -> tuple[list[dict[str, Any]], dict[str, 
     member = archive.infolist()[0]
     if member.file_size > 200_000_000:
         raise ValueError("fichier GDELT anormalement gros")
-    return parse_gdelt(archive.read(member).decode("utf-8", "replace")), {"file": url}
+    raw = archive.read(member).decode("utf-8", "replace")
+    try:
+        alertes.record(gdelt_titles(raw))
+    except Exception as exc:  # an info alert must never stop the monitoring
+        print(f"alerte info : {type(exc).__name__}", file=sys.stderr)
+    return parse_gdelt(raw), {"file": url}
 
 
 def _contact() -> str:
