@@ -1,26 +1,5 @@
 [
  {
-  "date_utc": "2026-12-30T08:00:00+00:00",
-  "annonce": "Harmonized Index of Consumer Prices  YoY (ES)",
-  "devise": "EUR",
-  "importance": "medium",
-  "etiquette": "non confirmée"
- },
- {
-  "date_utc": "2026-12-30T14:45:00+00:00",
-  "annonce": "Chicago PMI",
-  "devise": "USD",
-  "importance": "high",
-  "etiquette": "non confirmée"
- },
- {
-  "date_utc": "2026-12-30T19:00:00+00:00",
-  "annonce": "FOMC Minutes",
-  "devise": "USD",
-  "importance": "high",
-  "etiquette": "sans_chiffre"
- },
- {
   "date_utc": "2026-12-31T13:30:00+00:00",
   "annonce": "Initial Jobless Claims",
   "devise": "USD",
@@ -47,5 +26,33 @@
   "devise": "USD",
   "importance": "high",
   "etiquette": "confirmée"
+ },
+ {
+  "date_utc": "2027-01-06T13:15:00+00:00",
+  "annonce": "ADP Employment Change",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-06T13:30:00+00:00",
+  "annonce": "Fed's Barkin speech",
+  "devise": "USD",
+  "importance": "medium",
+  "etiquette": "sans_chiffre"
+ },
+ {
+  "date_utc": "2027-01-06T18:00:00+00:00",
+  "annonce": "Fed's Daly speech",
+  "devise": "USD",
+  "importance": "medium",
+  "etiquette": "sans_chiffre"
+ },
+ {
+  "date_utc": "2027-01-06T19:00:00+00:00",
+  "annonce": "FOMC Minutes",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "sans_chiffre"
  }
 ]
