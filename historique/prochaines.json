@@ -7,10 +7,24 @@
   "etiquette": "non confirmée"
  },
  {
+  "date_utc": "2027-01-05T08:55:00+00:00",
+  "annonce": "Unemployment Change (DE)",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
   "date_utc": "2027-01-05T10:00:00+00:00",
   "annonce": "Consumer Price Index (EU Norm) (YoY) (IT)",
   "devise": "EUR",
   "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-05T13:00:00+00:00",
+  "annonce": "Consumer Price Index  MoM (DE)",
+  "devise": "EUR",
+  "importance": "high",
   "etiquette": "non confirmée"
  },
  {
@@ -33,6 +47,20 @@
   "devise": "USD",
   "importance": "high",
   "etiquette": "confirmée"
+ },
+ {
+  "date_utc": "2027-01-06T10:00:00+00:00",
+  "annonce": "Core Harmonized Index of Consumer Prices  YoY",
+  "devise": "EUR",
+  "importance": "high",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-06T10:00:00+00:00",
+  "annonce": "Harmonized Index of Consumer Prices  YoY",
+  "devise": "EUR",
+  "importance": "high",
+  "etiquette": "non confirmée"
  },
  {
   "date_utc": "2027-01-06T13:15:00+00:00",
