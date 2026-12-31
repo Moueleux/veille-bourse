@@ -316,3 +316,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-31T04:01:39+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://gazettetimes.com/news/local/collection_9c2cd801-859f-41df-b6b6-94b308beda26.html,101.65,aucun signal,GC=F,hausse,1,,,,,,,,étude
 2026-12-31T04:35:55+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://www.bbc.co.uk/news/articles/cw0kkx3gdgz4o,32.92,aucun signal,,,,,,,,,,,étude
 2026-12-28T11:41:14+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://hometownregister.com/news/national/u-s-strikes-havana-drone-site-trump-warns-cuba-against-retaliation/article_4af3c0b4-12f3-56cf-b784-c8997cc5fac7.html,100.23,aucun signal,GC=F,hausse,1,,,,,,,,étude
+2026-12-29T08:02:00+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://trend.az/iran/4262465.html,38.0,aucun signal,,,,,,,,,,,étude
