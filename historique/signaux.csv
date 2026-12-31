@@ -314,3 +314,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-31T03:51:19+00:00,test quota max,imprévue officielle,nouvelle imprévue : communiqué officiel,https://www.whitehouse.gov/presidential-actions/2026/12/to-take-certain-actions-under-the-african-growth-and-opportunity-act-and-for-other-purposes/,34.77,aucun signal,,,,,,,,,,,étude
 2026-12-29T05:01:43+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://ibtimes.co.uk/trump-donor-firm-seeks-sherritt-cuba-cobalt-stake-1841471,61.72,aucun signal,,,,,,,,,,,étude
 2026-12-31T04:01:39+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://gazettetimes.com/news/local/collection_9c2cd801-859f-41df-b6b6-94b308beda26.html,101.65,aucun signal,GC=F,hausse,1,,,,,,,,étude
+2026-12-31T04:35:55+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://www.bbc.co.uk/news/articles/cw0kkx3gdgz4o,32.92,aucun signal,,,,,,,,,,,étude
