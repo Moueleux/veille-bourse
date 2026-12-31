@@ -7,6 +7,13 @@
   "etiquette": "non confirmée"
  },
  {
+  "date_utc": "2027-01-05T10:00:00+00:00",
+  "annonce": "Consumer Price Index (EU Norm) (YoY) (IT)",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
   "date_utc": "2027-01-05T15:00:00+00:00",
   "annonce": "ISM Manufacturing PMI",
   "devise": "USD",
