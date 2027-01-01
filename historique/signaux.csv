@@ -498,3 +498,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T15:41:15+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://edmontonsun.com/news/canada/fedeli-u-s-tariff-blitz-auto-deadline-looms,92.25,aucun signal,,,,,,,,,,,étude
 2026-12-30T15:31:24+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://aol.com/articles/apple-handed-shareholders-102-1-143502000.html,76.4,aucun signal,,,,,,,,,,,étude
 2026-12-30T14:37:04+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://prnewswire.com/news-releases/synchrony-to-announce-fourth-quarter-2026-financial-results-on-january-27-2027-302972813.html,5.23,aucun signal,,,,,,,,,,,étude
+2026-12-30T14:54:22+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://arabnews.com/middle-east/drone-strikes-passenger-bus-in-northern-lebanon-setting-it-ablaze-3018303,10.37,aucun signal,GC=F,hausse,3,,,,,,,,étude
