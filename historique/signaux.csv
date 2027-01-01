@@ -428,3 +428,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2027-01-01T01:16:06+00:00,test quota max,imprévue source unique,nouvelle imprévue : actualité boursière,https://www.moomoo.com/stock/02026-HK/news,14.08,aucun signal,,,,,,,,,,,étude
 2027-01-01T01:16:18+00:00,test quota max,imprévue source unique,nouvelle imprévue : droits de douane,https://www.cantechletter.com/newswires/statement-by-prime-minister-carney-on-proposed-u-s-auto-tariffs/,20.3,aucun signal,,,,,,,,,,,étude
 2027-01-01T01:21:10+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://redstate.com/beccalower/2026/12/31/reports-of-air-strikes-targetting-irgc-n2211117,34.17,aucun signal,GC=F,hausse,3,,,,,,,,étude
+2026-12-28T19:26:11+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://econotimes.com/Putin-Blames-Malfunction-for-Russian-Missile-Crossing-Into-Finland-1790236,99.18,aucun signal,GC=F,hausse,1,,,,,,,,étude
