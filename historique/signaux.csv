@@ -544,3 +544,6 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2027-01-01T21:31:19+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://sana.sy/en/international/2373130/,100.32,aucun signal,GC=F,hausse,1,,,,,,,,étude
 2027-01-01T21:35:53+00:00,test quota max,imprévue source unique,nouvelle imprévue : grande entreprise,https://signalscv.com/2027/01/microsoft-ceo-warns-that-ai-is-making-it-easier-faster-to-mount-cyberattacks/,113.88,aucun signal,MSFT,baisse,1,,,,,,,,étude
 2026-12-30T21:41:06+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/1858681/000095014226003393/0000950142-26-003393-index.htm,1.93,aucun signal,,,,,,,,,,,
+2026-12-30T21:55:59+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/2104882/000119312526515386/0001193125-26-515386-index.htm,9.73,aucun signal,,,,,,,,,,,
+2027-01-01T21:50:59+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.israelnationalnews.com/news/440222,50.98,aucun signal,GC=F,hausse,3,,,,,,,,étude
+2027-01-01T21:51:11+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://punchng.com/colombia-military-kills-29-in-strike-on-drug-trafficking-group-president/,69.18,aucun signal,,,,,,,,,,,étude
