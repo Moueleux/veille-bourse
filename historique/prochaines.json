@@ -1,12 +1,5 @@
 [
  {
-  "date_utc": "2026-12-31T13:30:00+00:00",
-  "annonce": "Initial Jobless Claims",
-  "devise": "USD",
-  "importance": "medium",
-  "etiquette": "non confirmée"
- },
- {
   "date_utc": "2027-01-05T08:55:00+00:00",
   "annonce": "Unemployment Change (DE)",
   "devise": "EUR",
@@ -89,5 +82,47 @@
   "devise": "USD",
   "importance": "high",
   "etiquette": "sans_chiffre"
+ },
+ {
+  "date_utc": "2027-01-07T07:00:00+00:00",
+  "annonce": "Retail Sales MoM (DE)",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-07T10:00:00+00:00",
+  "annonce": "Consumer Confidence",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "confirmée"
+ },
+ {
+  "date_utc": "2027-01-07T10:00:00+00:00",
+  "annonce": "Producer Price Index  MoM",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-07T10:00:00+00:00",
+  "annonce": "Unemployment Rate",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "confirmée"
+ },
+ {
+  "date_utc": "2027-01-07T13:30:00+00:00",
+  "annonce": "Goods and Services Trade Balance",
+  "devise": "USD",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-07T15:00:00+00:00",
+  "annonce": "ISM Services PMI",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
  }
 ]
