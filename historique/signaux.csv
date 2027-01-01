@@ -495,3 +495,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T14:26:06+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://mining.com/press-release?id=6b3505297d9e45f51950ed2a,22.2,aucun signal,,,,,,,,,,,étude
 2027-01-01T14:06:03+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://www.dailynews.com/2027/01/01/airstrikes-in-cuba-will-reverberate-through-2028/,67.05,aucun signal,GC=F,hausse,3,,,,,,,,étude
 2027-01-01T14:06:15+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.arabnews.com/world/two-more-indian-crew-members-missing-after-tanker-struck-near-strait-of-hormuz-3018493,69.25,aucun signal,,,,,,,,,,,étude
+2026-12-30T15:41:15+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://edmontonsun.com/news/canada/fedeli-u-s-tariff-blitz-auto-deadline-looms,92.25,aucun signal,,,,,,,,,,,étude
