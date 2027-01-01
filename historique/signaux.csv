@@ -465,3 +465,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T09:06:04+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://voxmarkets.com/articles/equity-development-strix-group-sensible-use-of-capital-long-term-growth-benefits,4.25,aucun signal,,,,,,,,,,,étude
 2027-01-01T09:05:59+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://ksevradio.com/russia-kills-six-in-violation-of-ceasefire-ukraine-says/,87.98,aucun signal,GC=F,hausse,3,,,,,,,,étude
 2027-01-01T09:11:07+00:00,test quota max,imprévue source unique,nouvelle imprévue : entreprise,https://www.investegate.co.uk/announcement/rns/rws-holdings--rws/director-pdmr-shareholding/9950521,9.3,aucun signal,,,,,,,,,,,étude
+2027-01-01T09:21:03+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://eaworldview.com/2027/01/ukraine-war-russia-murders-6-despite-ceasefire/,29.05,aucun signal,GC=F,hausse,1,,,,,,,,étude
