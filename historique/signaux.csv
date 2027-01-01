@@ -543,3 +543,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-28T11:16:14+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/1041061/000110465926140715/0001104659-26-140715-index.htm,14.53,aucun signal,,,,,,,,,,,
 2027-01-01T21:31:19+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://sana.sy/en/international/2373130/,100.32,aucun signal,GC=F,hausse,1,,,,,,,,étude
 2027-01-01T21:35:53+00:00,test quota max,imprévue source unique,nouvelle imprévue : grande entreprise,https://signalscv.com/2027/01/microsoft-ceo-warns-that-ai-is-making-it-easier-faster-to-mount-cyberattacks/,113.88,aucun signal,MSFT,baisse,1,,,,,,,,étude
+2026-12-30T21:41:06+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/1858681/000095014226003393/0000950142-26-003393-index.htm,1.93,aucun signal,,,,,,,,,,,
