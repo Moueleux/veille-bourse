@@ -461,3 +461,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T09:21:20+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://upstreamonline.com/energy-security/iran-hits-oil-tanker-as-december-attack-toll-grows/2-1-2094119,51.33,aucun signal,,,,,,,,,,,étude
 2026-12-30T10:22:30+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://aol.co.uk/articles/one-dead-russia-launches-ballistic-083945000.html,103.5,aucun signal,GC=F,hausse,1,,,,,,,,étude
 2026-12-30T09:02:06+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://arabnews.com/saudi-arabia/coalition-says-two-cruise-missiles-were-intercepted-3018256,18.1,aucun signal,GC=F,hausse,1,,,,,,,,étude
+2026-12-30T09:01:54+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://wdbo.com/news/business/turkey-says-its/UZQB3KMX4A5UPDGXYW4K2W5LEM,35.9,aucun signal,LMT,hausse,3,,,,,,,,étude
