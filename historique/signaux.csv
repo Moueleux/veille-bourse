@@ -447,3 +447,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2027-01-01T04:35:55+00:00,test quota max,imprévue source unique,nouvelle imprévue : grande entreprise,https://focustaiwan.tw:443/politics/202701010007,16.92,aucun signal,,,,,,,,,,,étude
 2027-01-01T05:31:10+00:00,test quota max,imprévue source unique,nouvelle imprévue : entreprise,https://idrw.org/raymond-acquires-german-aerospace-firm-deharde-gmbh/,76.17,aucun signal,,,,,,,,,,,étude
 2027-01-01T05:35:50+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.cnbc.com/2027/01/01/will-the-iran-war-end-in-2027.html,34.83,aucun signal,GC=F,hausse,3,,,,,,,,étude
+2027-01-01T05:40:59+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.ibtimes.com.au/iran-claims-more-tankers-hit-strait-hormuz-1882588,96.98,aucun signal,GC=F,hausse,3,,,,,,,,étude
