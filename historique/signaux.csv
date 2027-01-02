@@ -602,3 +602,6 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2027-01-02T09:05:55+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://cedarnews.net/newstasks/1393027/us-embassy-baghdad-hit-5-drone-attacks/,15.92,aucun signal,GC=F,hausse,1,,,,,,,,étude
 2027-01-02T09:06:07+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.trend.az/world/4263573.html,7.12,aucun signal,GC=F,hausse,3,,,,,,,,étude
 2027-01-02T09:06:19+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://arynews.tv/iran-fires-ballistic-missiles-at-israel,17.32,aucun signal,GC=F,hausse,1,,,,,,,,étude
+2026-12-29T22:51:08+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://wiky.com/2026/12/29/exclusive-trump-was-briefed-on-israeli-intelligence-asserting-a-cuba-drone-threat-sources-say,75.13,aucun signal,,,,,,,,,,,étude
+2026-12-31T10:11:08+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://milanofinanza.it/news/m-a-da-recordati-a-iveco-operazioni-per-74-miliardi-in-italia-nel-2026-i-big-deal-pesano-il-70-202612301605461658,9.13,aucun signal,,,,,,,,,,,étude
+2027-01-02T10:06:09+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.azernews.az/region/270297.html,19.15,aucun signal,GC=F,hausse,3,,,,,,,,étude
