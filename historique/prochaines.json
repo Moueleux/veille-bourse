@@ -138,5 +138,54 @@
   "devise": "USD",
   "importance": "high",
   "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T07:00:00+00:00",
+  "annonce": "Factory Orders s.a. MoM (DE)",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T07:00:00+00:00",
+  "annonce": "Trade Balance s.a. (DE)",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T10:00:00+00:00",
+  "annonce": "Retail Sales MoM",
+  "devise": "EUR",
+  "importance": "medium",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T13:30:00+00:00",
+  "annonce": "Average Hourly Earnings MoM",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T13:30:00+00:00",
+  "annonce": "Nonfarm Payrolls",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T13:30:00+00:00",
+  "annonce": "Unemployment Rate",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
+ },
+ {
+  "date_utc": "2027-01-08T15:00:00+00:00",
+  "annonce": "Michigan Consumer Sentiment Index",
+  "devise": "USD",
+  "importance": "high",
+  "etiquette": "non confirmée"
  }
 ]
