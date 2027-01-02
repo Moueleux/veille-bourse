@@ -656,3 +656,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-31T17:51:02+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://sec.gov/Archives/edgar/data/887343/000088734326000197/0000887343-26-000197-index.htm,0.82,aucun signal,,,,,,,,,,,
 2027-01-02T17:56:00+00:00,test quota max,imprévue source unique,nouvelle imprévue : chef d'État,https://cyprus-mail.com/2027/01/02/trump-says-iranian-supreme-leader-khamenei-is-dead,16.0,aucun signal,GC=F,hausse,3,,,,,,,,étude
 2026-12-29T20:51:13+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://fool.com/investing/2026/12/29/should-nvidia-investors-be-worried-about-anthropics-custom-chip-deals?source=iedfolrf0000001,72.22,aucun signal,,,,,,,,,,,étude
+2026-12-30T18:21:01+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://punchng.com/drone-attacks-kill-three-colombian-soldiers,35.02,aucun signal,,,,,,,,,,,étude
