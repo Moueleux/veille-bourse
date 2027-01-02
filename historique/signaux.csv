@@ -574,3 +574,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-30T12:11:16+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://bbc.com/news/articles/cm4gg0113lwwo,42.27,aucun signal,GC=F,hausse,3,,,,,,,,étude
 2026-12-31T04:01:39+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://gazettetimes.com/news/local/collection_9c2cd801-859f-41df-b6b6-94b308beda26.html,101.65,aucun signal,GC=F,hausse,1,,,,,,,,étude
 2027-01-02T02:21:13+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://wibc.com/907010/u-s-and-israel-hit-iran-with-new-round-of-airstrikes/,13.22,aucun signal,GC=F,hausse,1,,,,,,,,étude
+2026-12-31T02:51:06+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://thehindu.com/news/international/drone-attack-on-sudan-near-ethiopia-border-kills-cameraman/article71875127.ece,23.1,aucun signal,,,,,,,,,,,étude
