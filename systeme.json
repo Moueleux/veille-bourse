@@ -1,0 +1,257 @@
+{
+ "releve_utc": "2027-01-02T19:55:57+00:00",
+ "compteurs": [
+  {
+   "nom": "Gemini",
+   "utilise": 39,
+   "limite": null,
+   "note": "non publiée par Google ; arrêt de sécurité à 480"
+  },
+  {
+   "nom": "Qwen",
+   "utilise": 38,
+   "limite": 100,
+   "note": "limite annoncée par Groq"
+  },
+  {
+   "nom": "GPT-OSS",
+   "utilise": 38,
+   "limite": 100,
+   "note": "limite annoncée par Groq"
+  },
+  {
+   "nom": "ntfy",
+   "utilise": 3,
+   "limite": 250,
+   "note": "limite de ntfy, par adresse IP"
+  }
+ ],
+ "sources": [
+  {
+   "nom": "ShowMyTrades",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:49+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:49+00:00",
+   "retard": {
+    "mesures": 11,
+    "mediane": 16.4,
+    "etat": "lente"
+   }
+  },
+  {
+   "nom": "biquote",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:49+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:49+00:00",
+   "retard": {
+    "mesures": 8,
+    "mediane": 2.6,
+    "etat": "autorisée"
+   }
+  },
+  {
+   "nom": "Fed",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:50+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:50+00:00",
+   "retard": {
+    "mesures": 2,
+    "mediane": 3.2,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "BCE",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:50+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:50+00:00",
+   "retard": {
+    "mesures": 0,
+    "mediane": null,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "SEC",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 30,
+    "mediane": 2.2,
+    "etat": "autorisée"
+   }
+  },
+  {
+   "nom": "Alpaca",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 10,
+    "mediane": 156.0,
+    "etat": "lente"
+   }
+  },
+  {
+   "nom": "GDELT (presse)",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 30,
+    "mediane": 86.3,
+    "etat": "retirée"
+   }
+  },
+  {
+   "nom": "Voice of America",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 13,
+    "mediane": 9.2,
+    "etat": "autorisée"
+   }
+  },
+  {
+   "nom": "Maison-Blanche",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 25,
+    "mediane": 18.0,
+    "etat": "lente"
+   }
+  },
+  {
+   "nom": "Commerce US (USTR)",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 1,
+    "mediane": 175.4,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Défense US",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 1,
+    "mediane": 31.0,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Commission européenne",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 9,
+    "mediane": 665.9,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Conseil de l'UE",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 1,
+    "mediane": 10.8,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Diplomatie UK",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 3,
+    "mediane": 5.7,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Défense UK",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 0,
+    "mediane": null,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Kremlin",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 12,
+    "mediane": 296.0,
+    "etat": "lente"
+   }
+  },
+  {
+   "nom": "NVIDIA",
+   "genre": "annonces",
+   "verif_utc": "2027-01-02T19:55:52+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:55:52+00:00",
+   "retard": {
+    "mesures": 0,
+    "mediane": null,
+    "etat": "essai"
+   }
+  },
+  {
+   "nom": "Yahoo Finance",
+   "genre": "cours",
+   "verif_utc": "2027-01-02T19:40:59+00:00",
+   "ok": true,
+   "succes_utc": "2027-01-02T19:40:59+00:00"
+  }
+ ],
+ "jeton_expire": "2027-03-26",
+ "mois": {
+  "mois": "2027-01",
+  "depuis_utc": "2026-12-31T23:01:17+00:00",
+  "annonces": 904,
+  "detail": {
+   "calendrier": 0,
+   "banques": 5,
+   "imprevues": 899
+  },
+  "analyses": 133,
+  "a_part": 133,
+  "signaux": 0,
+  "annules": 0
+ }
+}
