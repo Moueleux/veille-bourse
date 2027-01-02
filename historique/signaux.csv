@@ -635,3 +635,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-31T16:36:39+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://dailyliberal.com.au/story/9415908/trump-bans-chinese-autos-for-at-least-15-years,117.65,aucun signal,GM,hausse,3,,,,,,,,étude
 2027-01-02T14:46:05+00:00,test quota max,imprévue source unique,nouvelle imprévue : grande entreprise,https://www.ibtimes.com.au/nvidia-shares-outlook-2027-bargain-trap-1882800,22.08,aucun signal,NVDA,baisse,3,,,,,,,,étude
 2026-12-30T20:35:57+00:00,test quota max,imprévue officielle,nouvelle imprévue : autre,https://whitehouse.gov/briefings-statements/2026/12/president-trump-signed-103-congressional-bills-into-law-and-issued-3-vetoes,9.62,aucun signal,,,,,,,,,,,essai
+2026-12-31T04:35:55+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://bbc.co.uk/news/articles/cw0kkx3gdgz4o,32.92,aucun signal,,,,,,,,,,,étude
