@@ -571,3 +571,4 @@ date_utc,campagne,etiquette,annonce,lien,age_min,statut,actif,direction,horizon_
 2026-12-31T01:51:06+00:00,test quota max,imprévue source unique,nouvelle imprévue : autre,https://gnnliberia.com/former-vice-president-jewel-howard-taylor-ordered-back-to-monrovia-central-prison,25.1,aucun signal,,,,,,,,,,,étude
 2027-01-02T01:55:58+00:00,test quota max,imprévue recoupée,nouvelle imprévue : guerre,https://ktvz.com/news/national-world/cnn-world/2027/01/01/inside-the-cuban-military-drone-facility-hit-by-us-airstrikes/,88.97,aucun signal,,,,,,,,,,,étude
 2027-01-02T02:11:01+00:00,test quota max,imprévue source unique,nouvelle imprévue : guerre,https://www.mirror.co.uk/news/world-news/iran-strikes-threat-global-economic-38031114,35.02,aucun signal,GC=F,hausse,3,,,,,,,,étude
+2026-12-30T12:11:16+00:00,test quota max,imprévue recoupée,nouvelle imprévue : autre,https://bbc.com/news/articles/cm4gg0113lwwo,42.27,aucun signal,GC=F,hausse,3,,,,,,,,étude
